@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { Resend } from "resend";
 
 export async function POST(request: Request) {
@@ -44,8 +44,8 @@ export async function POST(request: Request) {
     const isES = lang === "ES";
 
     const subject = isES
-      ? `Orden de Cambio Aprobada #${orderId} — $${Number(total).toFixed(2)}`
-      : `Approved Work Change Order #${orderId} — $${Number(total).toFixed(2)}`;
+      ? `Orden de Cambio Aprobada #${orderId} - $${Number(total).toFixed(2)}`
+      : `Approved Work Change Order #${orderId} - $${Number(total).toFixed(2)}`;
 
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1c1917; padding: 24px; border: 1px solid #e7e5e4; border-radius: 12px;">
@@ -53,11 +53,11 @@ export async function POST(request: Request) {
           ${isES ? "Orden de Cambio Aprobada" : "Approved Work Change Order"}
         </h2>
         <p style="margin: 0 0 20px 0; color: #78716c; font-size: 13px;">
-          Ref #${orderId} • ${date}
+          Ref #${orderId} | ${date}
         </p>
         <div style="background: #f5f5f4; padding: 16px; border-radius: 8px; margin-bottom: 20px;">
           <strong style="display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #57534e; margin-bottom: 6px;">
-            ${isES ? "Descripción del Trabajo" : "Scope of Additional Work"}
+            ${isES ? "Descripcion del Trabajo" : "Scope of Additional Work"}
           </strong>
           <p style="margin: 0; font-size: 15px; line-height: 1.5;">${scope}</p>
         </div>

@@ -1,4 +1,4 @@
-﻿export const translations = {
+export const translations = {
   EN: {
     workOrderTitle: "Work Change Order",
     workOrderSub: "Client Authorization Slip",
@@ -30,9 +30,9 @@
   },
   ES: {
     workOrderTitle: "Orden de Cambio de Trabajo",
-    workOrderSub: "Autorización del Cliente",
+    workOrderSub: "Autorizacion del Cliente",
     dateLabel: "Fecha",
-    scopeHeading: "Descripción del Trabajo Adicional",
+    scopeHeading: "Descripcion del Trabajo Adicional",
     editBtn: "Editar",
     saveBtn: "Guardar",
     cancelBtn: "Cancelar",
@@ -45,17 +45,17 @@
     signHeading: "Firma del Cliente",
     signNotice:
       "Al firmar abajo, autorizo el trabajo adicional descrito anteriormente por el precio total cotizado.",
-    signPlaceholder: "Firme con el dedo o lápiz",
+    signPlaceholder: "Firme con el dedo o lapiz",
     clearBtn: "Borrar",
-    backBtn: "Atrás",
+    backBtn: "Atras",
     approveBtn: "Aprobar y Firmar",
     approvingBtn: "Guardando y Enviando...",
-    confirmedTitle: "Variación Aprobada",
+    confirmedTitle: "Variacion Aprobada",
     confirmedSub: "Firmada y guardada para sus registros.",
     downloadPdfBtn: "Descargar Recibo PDF",
     emailSentBadge: "Recibo enviado por correo",
     emailSkippedBadge: "Guardado localmente (sin correo)",
-    newVariationBtn: "Nueva Variación",
+    newVariationBtn: "Nueva Variacion",
   },
 } as const;
 
