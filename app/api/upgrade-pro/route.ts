@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
 export const runtime = "nodejs";
@@ -48,9 +48,9 @@ export async function POST(request: Request) {
             unit_amount: monthlyCents,
             recurring: { interval: "month" },
             product_data: {
-              name: "Margin Guarda Pro — Unlimited Change Orders",
+              name: "Margin Guarda Pro — 0% Platform Fee & CSV Accounting Suite",
               description:
-                "Unlimited monthly change orders, branded signed PDFs, instant Stripe/Venmo/Cash App links, and cloud ledger.",
+                "0% Margin Guarda platform fee on Stripe payment links, 1-click CSV tax/accounting exports, and unlimited change orders.",
             },
           },
         };

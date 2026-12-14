@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { getSupabaseClient } from "../../../lib/supabase";
 
 export const runtime = "nodejs";
 
@@ -43,6 +44,34 @@ export async function POST(request: Request) {
       process.env.NEXT_PUBLIC_APP_URL ||
       "https://marginguard.vercel.app";
 
+    const cleanCompany = (companyName || "").trim();
+    const defaultFeePct = Math.max(
+      0,
+      Number(process.env.STRIPE_PLATFORM_FEE_PCT || process.env.NEXT_PUBLIC_STRIPE_PLATFORM_FEE_PCT || 1.5)
+    );
+
+    let effectiveFeePct = defaultFeePct;
+    const supabase = getSupabaseClient();
+    if (supabase && cleanCompany) {
+      const { data: sub } = await supabase
+        .from("company_subscriptions")
+        .select("plan, status")
+        .eq("company_key", cleanCompany.toLowerCase())
+        .maybeSingle();
+
+      if (
+        sub?.plan === "pro" &&
+        (sub?.status === "active" || sub?.status === "trialing")
+      ) {
+        effectiveFeePct = 0;
+      }
+    }
+
+    const feeCents =
+      connectedAccountId && effectiveFeePct > 0
+        ? Math.round(amountCents * (effectiveFeePct / 100))
+        : 0;
+
     const stripe = new Stripe(stripeKey);
 
     const session = await stripe.checkout.sessions.create(
@@ -52,8 +81,16 @@ export async function POST(request: Request) {
         client_reference_id: orderId || undefined,
         metadata: {
           orderId: orderId || "",
-          companyName: companyName || "",
+          companyName: cleanCompany,
+          platformFeePct: String(effectiveFeePct),
         },
+        ...(feeCents >= 1
+          ? {
+              payment_intent_data: {
+                application_fee_amount: feeCents,
+              },
+            }
+          : {}),
         line_items: [
           {
             quantity: 1,
@@ -61,7 +98,7 @@ export async function POST(request: Request) {
               currency: "usd",
               unit_amount: amountCents,
               product_data: {
-                name: `${companyName || "Margin Guarda"} - Change Order ${orderId || ""}`.trim(),
+                name: `${cleanCompany || "Margin Guarda"} - Change Order ${orderId || ""}`.trim(),
                 description: scope ? scope.slice(0, 450) : undefined,
               },
             },
@@ -73,7 +110,10 @@ export async function POST(request: Request) {
       connectedAccountId ? { stripeAccount: connectedAccountId } : undefined
     );
 
-    return NextResponse.json({ paymentUrl: session.url });
+    return NextResponse.json({
+      paymentUrl: session.url,
+      platformFeePct: effectiveFeePct,
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to create Stripe payment link";

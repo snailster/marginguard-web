@@ -1,18 +1,13 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getSupabaseClient } from "../../../lib/supabase";
 
 export const runtime = "nodejs";
 
-const FREE_MONTHLY_LIMIT = Math.max(
-  1,
-  Number(process.env.NEXT_PUBLIC_FREE_MONTHLY_LIMIT || 3)
+const PLATFORM_FEE_PCT = Math.max(
+  0,
+  Number(process.env.STRIPE_PLATFORM_FEE_PCT || process.env.NEXT_PUBLIC_STRIPE_PLATFORM_FEE_PCT || 1.5)
 );
-
-function monthStartIso(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0)).toISOString();
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -20,8 +15,8 @@ export async function GET(request: Request) {
   if (!company) {
     return NextResponse.json({
       plan: "free",
-      monthlyCount: 0,
-      limit: FREE_MONTHLY_LIMIT,
+      unlimited: true,
+      platformFeePct: PLATFORM_FEE_PCT,
     });
   }
 
@@ -29,25 +24,17 @@ export async function GET(request: Request) {
   if (!supabase) {
     return NextResponse.json({
       plan: "free",
-      monthlyCount: 0,
-      limit: FREE_MONTHLY_LIMIT,
+      unlimited: true,
+      platformFeePct: PLATFORM_FEE_PCT,
       source: "local",
     });
   }
 
-  const companyKey = company.toLowerCase();
-  const [{ data: sub }, { count }] = await Promise.all([
-    supabase
-      .from("company_subscriptions")
-      .select("plan, status, stripe_customer_id, stripe_subscription_id")
-      .eq("company_key", companyKey)
-      .maybeSingle(),
-    supabase
-      .from("change_orders")
-      .select("id", { count: "exact", head: true })
-      .ilike("company_name", company)
-      .gte("created_at", monthStartIso()),
-  ]);
+  const { data: sub } = await supabase
+    .from("company_subscriptions")
+    .select("plan, status, stripe_customer_id, stripe_subscription_id")
+    .eq("company_key", company.toLowerCase())
+    .maybeSingle();
 
   const isPro =
     sub?.plan === "pro" &&
@@ -55,8 +42,8 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     plan: isPro ? "pro" : "free",
-    monthlyCount: count ?? 0,
-    limit: FREE_MONTHLY_LIMIT,
+    unlimited: true,
+    platformFeePct: isPro ? 0 : PLATFORM_FEE_PCT,
     stripeCustomerId: sub?.stripe_customer_id || null,
     source: "supabase",
   });
@@ -124,6 +111,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       activated: true,
       plan: "pro",
+      platformFeePct: 0,
       stripeCustomerId: customerId,
     });
   } catch (err) {

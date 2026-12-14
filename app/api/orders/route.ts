@@ -1,15 +1,5 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getSupabaseClient, ChangeOrderRecord } from "../../../lib/supabase";
-
-const FREE_MONTHLY_LIMIT = Math.max(
-  1,
-  Number(process.env.NEXT_PUBLIC_FREE_MONTHLY_LIMIT || 3)
-);
-
-function monthStartIso(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0)).toISOString();
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -29,7 +19,7 @@ export async function GET(request: Request) {
     .select("*")
     .ilike("company_name", company)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(250);
 
   if (error) {
     return NextResponse.json(
@@ -59,42 +49,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ saved: false, source: "local" });
     }
 
-    const cleanCompany = body.company_name.trim();
-    const companyKey = cleanCompany.toLowerCase();
-
-    const [{ data: sub }, { count: monthlyCount }] = await Promise.all([
-      supabase
-        .from("company_subscriptions")
-        .select("plan, status")
-        .eq("company_key", companyKey)
-        .maybeSingle(),
-      supabase
-        .from("change_orders")
-        .select("id", { count: "exact", head: true })
-        .ilike("company_name", cleanCompany)
-        .gte("created_at", monthStartIso()),
-    ]);
-
-    const isPro =
-      sub?.plan === "pro" &&
-      (sub?.status === "active" || sub?.status === "trialing");
-
-    if (!isPro && (monthlyCount ?? 0) >= FREE_MONTHLY_LIMIT) {
-      return NextResponse.json(
-        {
-          saved: false,
-          code: "PRO_REQUIRED",
-          error: `Monthly free limit of ${FREE_MONTHLY_LIMIT} change orders reached. Upgrade to Pro for unlimited orders.`,
-          monthlyCount: monthlyCount ?? FREE_MONTHLY_LIMIT,
-          limit: FREE_MONTHLY_LIMIT,
-        },
-        { status: 402 }
-      );
-    }
-
     const payload: ChangeOrderRecord = {
       order_id: body.order_id,
-      company_name: cleanCompany,
+      company_name: body.company_name.trim(),
       user_name: (body.user_name || "").trim(),
       contractor_email: (body.contractor_email || "").trim(),
       client_name: (body.client_name || "").trim(),
