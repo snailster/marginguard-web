@@ -176,7 +176,7 @@ function DialectFlag({ code }: { code: SpanishDialect }) {
   }
 }
 
-export default function MarginGuardV2() {
+export default function MarginGuardaV3() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [companyName, setCompanyName] = useState<string>("");
@@ -752,6 +752,7 @@ export default function MarginGuardV2() {
               <MarginGuardLogoMark className="w-5 h-5" />
             </div>
             <span className="font-bold tracking-tight text-white text-base">Margin Guarda</span>
+            <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-extrabold tracking-wider uppercase">V3</span>
           </div>
           <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
             {(["EN", "ES"] as Language[]).map((code) => (
@@ -1223,6 +1224,7 @@ export default function MarginGuardV2() {
             <div className="space-y-2 pt-1">
               <button type="button" onClick={() => { persistProfile(); setShowSettings(false); }} className="w-full h-13 rounded-2xl bg-zinc-950 text-white font-bold">{t.saveDefaultsBtn}</button>
               <button type="button" onClick={handleSignOut} className="w-full h-11 rounded-2xl bg-zinc-100 text-zinc-700 font-semibold text-sm flex items-center justify-center gap-1.5 hover:bg-zinc-200 transition"><LogOut className="w-4 h-4" />{t.switchProfileBtn}</button>
+              <p className="text-center text-[11px] font-semibold tracking-wider uppercase text-zinc-400 pt-1">Margin Guarda V3</p>
             </div>
           </div>
         </div>
