@@ -55,54 +55,52 @@ interface ContractorProfile {
   cashAppTag?: string;
 }
 
-function MarginGuardLogoMark({ className = "w-14 h-14" }: { className?: string }) {
-  const uid = useId().replace(/:/g, "");
-  const strokeGradId = `mg-stroke-${uid}`;
-  const fillGradId = `mg-fill-${uid}`;
-  const monoGradId = `mg-mono-${uid}`;
+const MG_LOGO_PIECES: { points: string; isAccent?: boolean }[] = [
+  { points: "42,57.5 0,32 0,0 42.5,24" },
+  { points: "263,57.5 261.5,57 261.5,24 304,0 304,32" },
+  { points: "160,117.5 158.5,116 158.5,85 160,83.5 250,31.5 251.5,33 251.5,64" },
+  { points: "145,117.5 55,65.5 52.5,63 53.5,32 145.5,84.5" },
+  { points: "28,185.5 0,169 0,53.5 28.5,70" },
+  { points: "277,118.5 275.5,118 275.5,71 304,53.5 304,102" },
+  { points: "159,285.5 158.5,140 256,81.5 257.5,83 257.5,134 227.5,152 225,138 189.5,159 189.5,233 226.5,212 226.5,184 205.5,196.5 205.5,172 257.5,141.5 257.5,228" },
+  { points: "145,285.5 116.5,268 116,166.5 97,187.5 76,151 76,245 46.5,227 47,83 78,101.5 103.5,147 120.5,127 145.5,141.5" },
+  { points: "277,185.5 275.5,185 275.5,133 304,116.5 304,169", isAccent: true },
+  { points: "42,279.5 0,254 0,183.5 28.5,200 28.5,236 42.5,245" },
+  { points: "262,279.5 261.5,246 275.5,237 275.5,200 304,183.5 304,254" },
+  { points: "145,339.5 56,287.5 52.5,284 53.5,253 145.5,306" },
+  { points: "160,339.5 158.5,339 158.5,307 161,304.5 250,253 251.5,254.5 251.5,285.5" },
+];
 
+function MarginGuardLogoMark({
+  className = "w-14 h-14",
+  inverted = false,
+  tracing = false,
+}: {
+  className?: string;
+  inverted?: boolean;
+  tracing?: boolean;
+}) {
+  const baseFill = inverted ? "#F4F2EC" : "#111111";
   return (
     <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
-      fill="none"
-      className={className}
+      viewBox="-14 -14 332 368"
       aria-hidden="true"
+      className={`overflow-visible select-none ${tracing ? "is-holding" : ""} ${className}`}
     >
-      <defs>
-        <linearGradient id={strokeGradId} x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FDE68A" />
-          <stop offset="50%" stopColor="#D4AF37" />
-          <stop offset="100%" stopColor="#9A7218" />
-        </linearGradient>
-        <linearGradient id={fillGradId} x1="32" y1="6" x2="32" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#D4AF37" stopOpacity="0.04" />
-        </linearGradient>
-        <linearGradient id={monoGradId} x1="18" y1="20" x2="46" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FEF3C7" />
-          <stop offset="55%" stopColor="#F59E0B" />
-          <stop offset="100%" stopColor="#D97706" />
-        </linearGradient>
-      </defs>
-
-      <path
-        d="M32 6L52 14.5V30.5C52 43.2 43.5 52.8 32 58C20.5 52.8 12 43.2 12 30.5V14.5L32 6Z"
-        fill={`url(#${fillGradId})`}
-        stroke={`url(#${strokeGradId})`}
-        strokeWidth="3.75"
-        strokeLinejoin="round"
-      />
-
-      <path
-        d="M20.5 40.5V23.5L32 34L43.5 23.5V40.5"
-        stroke={`url(#${monoGradId})`}
-        strokeWidth="4.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      <circle cx="32" cy="20.5" r="2.2" fill="#FDE68A" />
+      <g className="logo-trace">
+        {MG_LOGO_PIECES.map((piece, idx) => (
+          <polygon key={`trace-${idx}`} points={piece.points} pathLength={100} />
+        ))}
+      </g>
+      <g>
+        {MG_LOGO_PIECES.map((piece, idx) => (
+          <polygon
+            key={`fill-${idx}`}
+            points={piece.points}
+            fill={piece.isAccent ? "#FF4D00" : baseFill}
+          />
+        ))}
+      </g>
     </svg>
   );
 }
@@ -591,7 +589,7 @@ export default function MarginGuardaV3() {
     const pageWidth = doc.internal.pageSize.getWidth();
     let y = 52;
     if (companyName.trim()) {
-      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(217, 119, 6);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(255, 77, 0);
       doc.text(companyName.trim().toUpperCase(), margin, y); y += 22;
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.setTextColor(24, 24, 27);
@@ -600,7 +598,7 @@ export default function MarginGuardaV3() {
     const metaParts = [`${t.refLabel} #${refId}`, `${t.dateLabel}: ${todayFormatted}`, userName.trim() ? `${t.preparedByLabel}: ${userName.trim()}` : ""].filter(Boolean);
     doc.text(metaParts.join("  |  "), margin, y + 18);
     if (clientName.trim()) { y += 16; doc.text(`${lang === "ES" ? "Cliente" : "Client"}: ${clientName.trim()}`, margin, y + 18); }
-    y += 40; doc.setDrawColor(228, 228, 231); doc.line(margin, y, pageWidth - margin, y); y += 24;
+    y += 40; doc.setDrawColor(17, 17, 17); doc.line(margin, y, pageWidth - margin, y); y += 24;
     doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(82, 82, 91);
     doc.text(t.scopeHeading.toUpperCase(), margin, y); y += 18;
     doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(24, 24, 27);
@@ -611,7 +609,7 @@ export default function MarginGuardaV3() {
       doc.text(t.photoHeading.toUpperCase(), margin, y); y += 12;
       try { doc.addImage(photoDataUrl, "JPEG", margin, y, 220, 145); y += 165; } catch { y += 10; }
     }
-    doc.setDrawColor(228, 228, 231); doc.line(margin, y, pageWidth - margin, y); y += 22;
+    doc.setDrawColor(17, 17, 17); doc.line(margin, y, pageWidth - margin, y); y += 22;
     doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(82, 82, 91);
     doc.text(t.subtotalLabel, margin, y); doc.text(`$${clientSubtotal.toFixed(2)}`, pageWidth - margin, y, { align: "right" }); y += 20;
     doc.text(t.taxLabel, margin, y); doc.text(`$${taxAmount.toFixed(2)}`, pageWidth - margin, y, { align: "right" }); y += 24;
@@ -828,57 +826,142 @@ export default function MarginGuardaV3() {
     .filter((o) => o.status !== "paid")
     .reduce((acc, o) => acc + Number(o.total || 0), 0);
 
-  if (!isHydrated) return <div className="min-h-screen bg-black" />;
+  if (!isHydrated) return <div className="min-h-screen bg-[#F4F2EC]" />;
+
+  const swissFontAndGridStyles = (
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+      :root {
+        --mg-bg: #F4F2EC;
+        --mg-ink: #111111;
+        --mg-accent: #FF4D00;
+        --mg-signal: #1D4ED8;
+      }
+      .mg-swiss-root {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        background-color: #F4F2EC;
+        color: #111111;
+      }
+      .mg-display {
+        font-family: 'Archivo', 'Inter', sans-serif;
+      }
+      .mg-mono {
+        font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      }
+    `}</style>
+  );
 
   if (!isLoggedIn) {
     return (
-      <div className="relative min-h-screen bg-black text-white flex flex-col font-sans antialiased overflow-x-hidden">
-        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-[560px]" style={{
-          backgroundImage: `linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px), radial-gradient(circle at 50% 20%, rgba(245, 158, 11, 0.16), transparent 62%)`,
-          backgroundSize: "32px 32px, 32px 32px, 100% 100%",
-          WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 48%, rgba(0,0,0,0) 100%)",
-          maskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 48%, rgba(0,0,0,0) 100%)",
-        }} />
-        <header className="relative z-10 max-w-lg w-full mx-auto px-4 pt-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#1A1D2E] to-[#0B0D17] border border-[#D4AF37]/80 shadow-[0_0_15px_rgba(212,175,55,0.25)] flex items-center justify-center shrink-0">
-              <MarginGuardLogoMark className="w-5 h-5" />
+      <div className="mg-swiss-root relative min-h-screen bg-[#F4F2EC] text-[#111111] flex flex-col antialiased overflow-x-hidden">
+        {swissFontAndGridStyles}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(17, 17, 17, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 17, 17, 0.07) 1px, transparent 1px)",
+            backgroundSize: "32px 32px",
+          }}
+        />
+        <header className="relative z-10 border-b-2 border-[#111111] bg-[#F4F2EC]/95 backdrop-blur-md">
+          <div className="max-w-lg w-full mx-auto px-4 h-16 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-[#111111] flex items-center justify-center shrink-0">
+                <MarginGuardLogoMark inverted className="w-6 h-6" />
+              </div>
+              <span className="mg-display font-extrabold tracking-tight text-[#111111] text-base uppercase">
+                Margin Guarda
+              </span>
+              <span className="mg-mono px-1.5 py-0.5 rounded bg-[#FF4D00] text-[#F4F2EC] text-[10px] font-bold tracking-wider uppercase">
+                V3
+              </span>
             </div>
-            <span className="font-bold tracking-tight text-white text-base">Margin Guarda</span>
-            <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-extrabold tracking-wider uppercase">V3</span>
-          </div>
-          <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
-            {(["EN", "ES"] as Language[]).map((code) => (
-              <button key={code} type="button" onClick={() => setLang(code)} className={`px-2.5 py-1 rounded-full text-xs font-bold transition ${lang === code ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-300 hover:text-white"}`}>{code}</button>
-            ))}
+            <div className="flex items-center bg-white border border-[#111111] p-0.5 rounded-lg">
+              {(["EN", "ES"] as Language[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`mg-mono px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                    lang === code
+                      ? "bg-[#111111] text-[#F4F2EC]"
+                      : "text-[#111111]/70 hover:text-[#111111]"
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
         <main className="relative z-10 flex-1 max-w-lg w-full mx-auto px-4 py-8 flex flex-col justify-center">
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-b from-[#1A1D2E] to-[#0B0D17] border-2 border-[#D4AF37]/85 shadow-[0_0_35px_rgba(212,175,55,0.28)] flex items-center justify-center mb-4">
-              <MarginGuardLogoMark className="w-11 h-11" />
+            <div className="w-24 h-24 rounded-2xl bg-[#111111] border-2 border-[#111111] shadow-[5px_5px_0px_#FF4D00] flex items-center justify-center mb-4">
+              <MarginGuardLogoMark inverted className="w-16 h-16" />
             </div>
-            <span className="text-[11px] font-bold uppercase tracking-widest text-amber-400">{t.loginBadge}</span>
-            <h1 className="text-2xl font-bold tracking-tight text-white mt-1">{t.loginTitle}</h1>
-            <p className="text-slate-300 text-sm mt-1 max-w-sm">{t.loginSub}</p>
+            <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00]">
+              // {t.loginBadge}
+            </span>
+            <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase mt-1">
+              {t.loginTitle}
+            </h1>
+            <p className="text-[#111111]/75 text-sm mt-1 max-w-sm">{t.loginSub}</p>
           </div>
-          <form onSubmit={handleLoginSubmit} className="bg-white text-zinc-900 rounded-3xl p-6 shadow-2xl space-y-4">
+          <form
+            onSubmit={handleLoginSubmit}
+            className="bg-white text-[#111111] rounded-xl p-6 border-2 border-[#111111] shadow-[6px_6px_0px_#111111] space-y-4"
+          >
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 text-amber-600" />{t.companyNameLabel}</label>
-              <input type="text" required value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder={t.companyNamePlaceholder} className="w-full h-13 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-base font-medium focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[#FF4D00]" />
+                {t.companyNameLabel}
+              </label>
+              <input
+                type="text"
+                required
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder={t.companyNamePlaceholder}
+                className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+              />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-amber-600" />{t.userNameLabel}</label>
-              <input type="text" required value={userName} onChange={(e) => setUserName(e.target.value)} placeholder={t.userNamePlaceholder} className="w-full h-13 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-base font-medium focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-[#FF4D00]" />
+                {t.userNameLabel}
+              </label>
+              <input
+                type="text"
+                required
+                value={userName}
+                onChange={(e) => setUserName(e.target.value)}
+                placeholder={t.userNamePlaceholder}
+                className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+              />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-zinc-400" />{t.loginEmailLabel}</label>
-              <input type="email" value={contractorEmail} onChange={(e) => setContractorEmail(e.target.value)} placeholder={t.loginEmailPlaceholder} className="w-full h-12 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                {t.loginEmailLabel}
+              </label>
+              <input
+                type="email"
+                value={contractorEmail}
+                onChange={(e) => setContractorEmail(e.target.value)}
+                placeholder={t.loginEmailPlaceholder}
+                className="w-full h-12 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-sm focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+              />
             </div>
-            <button type="submit" disabled={!companyName.trim() || !userName.trim()} className="w-full h-14 mt-2 rounded-2xl bg-zinc-950 disabled:bg-zinc-300 text-white font-bold text-base flex items-center justify-center gap-2 shadow-lg active:scale-[0.99] transition">
-              {t.loginContinueBtn}<ArrowRight className="w-5 h-5" />
+            <button
+              type="submit"
+              disabled={!companyName.trim() || !userName.trim()}
+              className="mg-display w-full h-14 mt-2 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-bold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
+            >
+              {t.loginContinueBtn}
+              <ArrowRight className="w-5 h-5" />
             </button>
-            <p className="text-[11px] text-center text-zinc-400 pt-1">{t.loginNote}</p>
+            <p className="mg-mono text-[11px] text-center text-[#111111]/60 pt-1">{t.loginNote}</p>
           </form>
         </main>
       </div>
@@ -886,39 +969,68 @@ export default function MarginGuardaV3() {
   }
 
   return (
-    <div className="relative min-h-screen bg-black text-white flex flex-col font-sans antialiased overflow-x-hidden">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-[540px]" style={{
-        backgroundImage: `linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px), radial-gradient(circle at 50% 18%, rgba(245, 158, 11, 0.14), transparent 62%)`,
-        backgroundSize: "32px 32px, 32px 32px, 100% 100%",
-        WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 45%, rgba(0,0,0,0) 100%)",
-        maskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 45%, rgba(0,0,0,0) 100%)",
-      }} />
+    <div className="mg-swiss-root relative min-h-screen bg-[#F4F2EC] text-[#111111] flex flex-col antialiased overflow-x-hidden">
+      {swissFontAndGridStyles}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(17, 17, 17, 0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 17, 17, 0.065) 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
 
-      <header className="sticky top-0 z-30 bg-black/75 backdrop-blur-xl border-b border-white/10">
+      <header className="sticky top-0 z-30 bg-[#F4F2EC]/95 backdrop-blur-md border-b-2 border-[#111111]">
         <div className="max-w-lg mx-auto px-4 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#1A1D2E] to-[#0B0D17] border border-[#D4AF37]/80 shadow-[0_0_15px_rgba(212,175,55,0.25)] flex items-center justify-center shrink-0">
-              <MarginGuardLogoMark className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#111111] flex items-center justify-center shrink-0">
+              <MarginGuardLogoMark inverted className="w-6 h-6" />
             </div>
             <div className="min-w-0 leading-tight">
-              <span className="font-bold tracking-tight text-white text-sm block truncate">{companyName || "Margin Guarda"}</span>
-              <span className="text-[11px] text-zinc-400 block truncate">{userName}</span>
+              <span className="mg-display font-extrabold tracking-tight text-[#111111] text-sm uppercase block truncate">
+                {companyName || "Margin Guarda"}
+              </span>
+              <span className="mg-mono text-[11px] text-[#111111]/65 block truncate">{userName}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-full shadow-md shrink-0">
-            <span className="text-[11px] font-bold text-zinc-800 uppercase tracking-wide whitespace-nowrap">{t.stepIndicator.replace("{step}", String(step))}</span>
+          <div className="flex items-center gap-2 bg-white border border-[#111111] px-2.5 py-1 rounded-lg shrink-0">
+            <span className="mg-mono text-[11px] font-bold text-[#111111] uppercase tracking-wide whitespace-nowrap">
+              {t.stepIndicator.replace("{step}", String(step))}
+            </span>
             <div className="flex items-center gap-1">
               {[1, 2, 3, 4, 5].map((dot) => (
-                <div key={dot} className={`h-2 rounded-full transition-all duration-200 ${dot === step ? "w-4 bg-amber-500" : dot < step ? "w-2 bg-zinc-900" : "w-2 bg-zinc-300"}`} />
+                <div
+                  key={dot}
+                  className={`h-2 rounded-xs transition-all duration-200 ${
+                    dot === step
+                      ? "w-4 bg-[#FF4D00]"
+                      : dot < step
+                      ? "w-2 bg-[#111111]"
+                      : "w-2 bg-[#111111]/20"
+                  }`}
+                />
               ))}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
+            <div className="flex items-center bg-white border border-[#111111] p-0.5 rounded-lg">
               {(["EN", "ES"] as Language[]).map((code) => (
-                <button key={code} type="button" disabled={isTranslating} onClick={() => handleLanguageSwitch(code)} className={`px-2 py-1 rounded-full text-xs font-bold transition ${lang === code ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-300 hover:text-white"}`}>{code}</button>
+                <button
+                  key={code}
+                  type="button"
+                  disabled={isTranslating}
+                  onClick={() => handleLanguageSwitch(code)}
+                  className={`mg-mono px-2 py-1 rounded-md text-xs font-bold transition ${
+                    lang === code
+                      ? "bg-[#111111] text-[#F4F2EC]"
+                      : "text-[#111111]/70 hover:text-[#111111]"
+                  }`}
+                >
+                  {code}
+                </button>
               ))}
             </div>
             <button
@@ -928,35 +1040,42 @@ export default function MarginGuardaV3() {
                 setShowHistory(true);
               }}
               aria-label={t.historyAria}
-              className="relative w-9 h-9 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 active:scale-95 transition"
+              className="relative w-9 h-9 rounded-lg bg-white border border-[#111111] text-[#111111] flex items-center justify-center hover:bg-[#111111] hover:text-[#F4F2EC] active:scale-95 transition"
             >
               <ClipboardList className="w-4 h-4" />
               {orders.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold flex items-center justify-center">
+                <span className="mg-mono absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded bg-[#FF4D00] text-white border border-[#111111] text-[10px] font-bold flex items-center justify-center">
                   {orders.length}
                 </span>
               )}
             </button>
-            <button type="button" onClick={() => setShowSettings(true)} aria-label={t.pricingDefaultsAria} className="w-9 h-9 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-sm hover:bg-zinc-100 active:scale-95 transition">
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              aria-label={t.pricingDefaultsAria}
+              className="w-9 h-9 rounded-lg bg-[#111111] text-[#F4F2EC] flex items-center justify-center hover:bg-[#FF4D00] active:scale-95 transition"
+            >
               <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {lang === "ES" && (
-          <div className="border-t border-white/10 bg-black/60">
+          <div className="border-t border-[#111111]/20 bg-[#EAE7DF]">
             <div className="max-w-lg mx-auto px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0 mr-1">Dialecto:</span>
+              <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]/70 shrink-0 mr-1">
+                Dialecto //
+              </span>
               {SPANISH_DIALECTS.map((d) => (
                 <button
                   key={d.code}
                   type="button"
                   disabled={isTranslating}
                   onClick={() => handleDialectChange(d.code)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap border transition shrink-0 ${
                     dialect === d.code
-                      ? "bg-amber-400 text-zinc-950 shadow-sm"
-                      : "bg-white/10 text-zinc-300 hover:bg-white/15 hover:text-white"
+                      ? "bg-[#1D4ED8] text-white border-[#111111]"
+                      : "bg-white text-[#111111] border-[#111111]/30 hover:border-[#111111]"
                   }`}
                 >
                   <DialectFlag code={d.code} />
@@ -972,19 +1091,23 @@ export default function MarginGuardaV3() {
         {isConfirmed ? (
           <div className="space-y-4">
             {/* Approved & Locked Confirmation Strip */}
-            <div className="bg-white/10 border border-white/15 backdrop-blur-md rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="bg-[#111111] text-[#F4F2EC] border-2 border-[#111111] rounded-xl p-4 flex items-center justify-between gap-3 shadow-[4px_4px_0px_#FF4D00]">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-[#FF4D00] text-white flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-white truncate">{t.confirmedTitle}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-extrabold">#{orderId}</span>
+                    <span className="mg-display font-extrabold text-sm text-[#F4F2EC] uppercase truncate">
+                      {t.confirmedTitle}
+                    </span>
+                    <span className="mg-mono px-2 py-0.5 rounded bg-[#F4F2EC] text-[#111111] text-[10px] font-bold">
+                      #{orderId}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-300 truncate">
+                  <p className="text-xs text-[#F4F2EC]/75 truncate">
                     {emailStatus === "sent" ? t.emailSentBadge : t.confirmedSub}
-                    {clientName ? ` • ${clientName}` : ""}
+                    {clientName ? ` // ${clientName}` : ""}
                   </p>
                 </div>
               </div>
@@ -992,7 +1115,7 @@ export default function MarginGuardaV3() {
                 type="button"
                 onClick={handleDownloadPdf}
                 aria-label={t.downloadPdfBtn}
-                className="h-10 px-3 rounded-xl bg-white text-zinc-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-sm hover:bg-zinc-100 active:scale-95 transition shrink-0"
+                className="mg-mono h-10 px-3 rounded-lg bg-[#F4F2EC] text-[#111111] font-bold text-xs inline-flex items-center gap-1.5 hover:bg-[#FF4D00] hover:text-white active:scale-95 transition shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 PDF
@@ -1000,15 +1123,19 @@ export default function MarginGuardaV3() {
             </div>
 
             {/* Final Page: Onsite Payment Card */}
-            <div className="bg-white text-zinc-900 rounded-3xl p-6 shadow-2xl border border-white/20 space-y-5">
+            <div className="bg-white text-[#111111] rounded-xl p-6 border-2 border-[#111111] shadow-[6px_6px_0px_#111111] space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-600 block">{companyName}</span>
-                  <h1 className="text-2xl font-bold tracking-tight text-zinc-900 mt-0.5">{t.onsitePayTitle}</h1>
-                  <p className="text-xs text-zinc-500 mt-0.5">{t.onsitePaySub}</p>
+                  <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00] block">
+                    // {companyName}
+                  </span>
+                  <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase mt-0.5">
+                    {t.onsitePayTitle}
+                  </h1>
+                  <p className="text-xs text-[#111111]/70 mt-0.5">{t.onsitePaySub}</p>
                 </div>
                 {onsitePaidInfo && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold shrink-0">
+                  <span className="mg-mono inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-700 text-xs font-bold shrink-0">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {t.paidOnsiteBadge}
                   </span>
@@ -1017,32 +1144,40 @@ export default function MarginGuardaV3() {
 
               {/* Labor Only vs Full Order Switcher (when materials are included) */}
               {hours > 0 && materialsCost > 0 && !onsitePaidInfo && (
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-100 border border-zinc-200">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#F4F2EC] border border-[#111111]">
                   <button
                     type="button"
                     onClick={() => setPayScope("labor")}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition flex flex-col items-center ${
+                    className={`py-2.5 px-3 rounded-md text-xs font-bold transition flex flex-col items-center ${
                       effectivePayScope === "labor"
-                        ? "bg-zinc-950 text-white shadow-sm"
-                        : "text-zinc-600 hover:text-zinc-900"
+                        ? "bg-[#111111] text-[#F4F2EC]"
+                        : "text-[#111111]/75 hover:text-[#111111]"
                     }`}
                   >
-                    <span>{t.payScopeLaborBtn}</span>
-                    <span className={`text-[11px] tabular-nums mt-0.5 ${effectivePayScope === "labor" ? "text-amber-400" : "text-zinc-500"}`}>
+                    <span className="uppercase tracking-wide">{t.payScopeLaborBtn}</span>
+                    <span
+                      className={`mg-mono text-[11px] tabular-nums mt-0.5 ${
+                        effectivePayScope === "labor" ? "text-[#FF4D00]" : "text-[#111111]/60"
+                      }`}
+                    >
                       ${laborTotalWithTax.toFixed(2)}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setPayScope("full")}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition flex flex-col items-center ${
+                    className={`py-2.5 px-3 rounded-md text-xs font-bold transition flex flex-col items-center ${
                       effectivePayScope === "full"
-                        ? "bg-zinc-950 text-white shadow-sm"
-                        : "text-zinc-600 hover:text-zinc-900"
+                        ? "bg-[#111111] text-[#F4F2EC]"
+                        : "text-[#111111]/75 hover:text-[#111111]"
                     }`}
                   >
-                    <span>{t.payScopeFullBtn}</span>
-                    <span className={`text-[11px] tabular-nums mt-0.5 ${effectivePayScope === "full" ? "text-amber-400" : "text-zinc-500"}`}>
+                    <span className="uppercase tracking-wide">{t.payScopeFullBtn}</span>
+                    <span
+                      className={`mg-mono text-[11px] tabular-nums mt-0.5 ${
+                        effectivePayScope === "full" ? "text-[#FF4D00]" : "text-[#111111]/60"
+                      }`}
+                    >
                       ${finalTotal.toFixed(2)}
                     </span>
                   </button>
@@ -1050,60 +1185,73 @@ export default function MarginGuardaV3() {
               )}
 
               {/* Amount Due Breakdown */}
-              <div className="bg-zinc-950 text-white rounded-2xl p-5 space-y-3">
+              <div className="bg-[#111111] text-[#F4F2EC] rounded-xl p-5 space-y-3 border border-[#111111]">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                  <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#F4F2EC]/70">
                     {effectivePayScope === "labor" ? t.laborBreakdownLabel : t.totalLabel}
                   </span>
-                  <span className="text-4xl font-extrabold tabular-nums text-amber-400">
+                  <span className="mg-mono text-4xl font-bold tabular-nums text-[#FF4D00]">
                     ${amountDueOnsite.toFixed(2)}
                   </span>
                 </div>
-                <div className="border-t border-white/10 pt-2.5 space-y-1.5 text-xs text-zinc-300">
+                <div className="border-t border-[#F4F2EC]/15 pt-2.5 space-y-1.5 text-xs text-[#F4F2EC]/80">
                   <div className="flex justify-between">
-                    <span>{t.laborBreakdownLabel} ({hours} {t.hoursUnit} × ${hourlyRate}/hr)</span>
-                    <span className="tabular-nums font-semibold text-white">${laborTotal.toFixed(2)}</span>
+                    <span>
+                      {t.laborBreakdownLabel} ({hours} {t.hoursUnit} × ${hourlyRate}/hr)
+                    </span>
+                    <span className="mg-mono tabular-nums font-semibold text-[#F4F2EC]">
+                      ${laborTotal.toFixed(2)}
+                    </span>
                   </div>
                   {effectivePayScope === "full" && materialsCost > 0 && (
                     <div className="flex justify-between">
                       <span>{t.materialsBreakdownLabel}</span>
-                      <span className="tabular-nums font-semibold text-white">${markedUpMaterials.toFixed(2)}</span>
+                      <span className="mg-mono tabular-nums font-semibold text-[#F4F2EC]">
+                        ${markedUpMaterials.toFixed(2)}
+                      </span>
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span>{t.taxLabel} ({taxPct}%)</span>
-                    <span className="tabular-nums font-semibold text-white">${activePayTax.toFixed(2)}</span>
+                    <span>
+                      {t.taxLabel} ({taxPct}%)
+                    </span>
+                    <span className="mg-mono tabular-nums font-semibold text-[#F4F2EC]">
+                      ${activePayTax.toFixed(2)}
+                    </span>
                   </div>
                 </div>
                 {effectivePayScope === "labor" && remainingMaterialsBalance > 0 && (
-                  <p className="text-[11px] text-amber-300/90 pt-1">
+                  <p className="mg-mono text-[11px] text-[#FF4D00] pt-1">
                     {t.remainingMaterialsNote.replace("{amount}", remainingMaterialsBalance.toFixed(2))}
                   </p>
                 )}
               </div>
 
               {onsitePaidInfo ? (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-emerald-500 text-white mx-auto flex items-center justify-center shadow-sm">
+                <div className="bg-emerald-50 border-2 border-emerald-700 rounded-xl p-5 text-center space-y-2">
+                  <div className="w-12 h-12 rounded-lg bg-emerald-700 text-white mx-auto flex items-center justify-center">
                     <Check className="w-7 h-7 stroke-[2.5]" />
                   </div>
-                  <h2 className="text-lg font-extrabold text-emerald-950">{t.paidOnsiteBadge}</h2>
-                  <p className="text-xs font-semibold text-emerald-800">
-                    ${onsitePaidInfo.amount.toFixed(2)} • {t.paidViaLabel} {onsitePaidInfo.method} ({onsitePaidInfo.paidAt})
+                  <h2 className="mg-display text-lg font-extrabold text-emerald-950 uppercase">
+                    {t.paidOnsiteBadge}
+                  </h2>
+                  <p className="mg-mono text-xs font-semibold text-emerald-900">
+                    ${onsitePaidInfo.amount.toFixed(2)} // {t.paidViaLabel} {onsitePaidInfo.method} (
+                    {onsitePaidInfo.paidAt})
                   </p>
                 </div>
               ) : (
                 <>
                   {/* Instant Digital Checkout (Stripe / Venmo / Cash App) */}
                   <div className="space-y-2.5">
-                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">
-                      {t.instantDigitalPayLabel}
+                    <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/70 block">
+                      // {t.instantDigitalPayLabel}
                     </span>
                     <button
                       type="button"
                       disabled={isGeneratingStripeLink}
                       onClick={handleOpenStripeCheckout}
-                      className="w-full h-14 rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition"
+                      className="mg-display w-full h-14 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-extrabold uppercase tracking-wide text-sm flex items-center justify-center gap-2 border-2 border-[#111111] shadow-[3px_3px_0px_#111111] active:translate-y-0.5 transition"
                     >
                       {isGeneratingStripeLink ? (
                         <Loader2 className="w-5 h-5 animate-spin" />
@@ -1114,14 +1262,14 @@ export default function MarginGuardaV3() {
                       <ExternalLink className="w-4 h-4" />
                     </button>
 
-                    {(venmoPayUrl || cashAppPayUrl) ? (
+                    {venmoPayUrl || cashAppPayUrl ? (
                       <div className="grid grid-cols-2 gap-2">
                         {venmoPayUrl && (
                           <a
                             href={venmoPayUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="h-12 rounded-xl bg-[#008CFF] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+                            className="h-12 rounded-lg bg-[#008CFF] text-white border border-[#111111] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
                           >
                             Venmo (@{cleanVenmo})
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -1132,7 +1280,7 @@ export default function MarginGuardaV3() {
                             href={cashAppPayUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="h-12 rounded-xl bg-[#00D632] text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+                            className="h-12 rounded-lg bg-[#00D632] text-[#111111] border border-[#111111] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
                           >
                             Cash App (${cleanCashApp})
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -1143,7 +1291,7 @@ export default function MarginGuardaV3() {
                       <button
                         type="button"
                         onClick={() => setShowSettings(true)}
-                        className="w-full py-2 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 underline"
+                        className="mg-mono w-full py-2 text-[11px] font-semibold text-[#1D4ED8] hover:underline"
                       >
                         {t.setupPayoutsHint}
                       </button>
@@ -1151,9 +1299,9 @@ export default function MarginGuardaV3() {
                   </div>
 
                   {/* Direct Onsite Payment Confirmation (Zelle / Check / Cash / Card Reader) */}
-                  <div className="border-t border-zinc-200 pt-4 space-y-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-amber-600" />
+                  <div className="border-t-2 border-[#111111]/15 pt-4 space-y-3">
+                    <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-[#FF4D00]" />
                       {t.recordOnsiteMethodLabel}
                     </span>
                     <div className="grid grid-cols-4 gap-1.5">
@@ -1167,10 +1315,10 @@ export default function MarginGuardaV3() {
                           key={m.id}
                           type="button"
                           onClick={() => setSelectedOnsiteMethod(m.id)}
-                          className={`h-10 px-2 rounded-xl text-xs font-bold border transition ${
+                          className={`h-10 px-2 rounded-lg text-xs font-bold border transition ${
                             selectedOnsiteMethod === m.id
-                              ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
-                              : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                              ? "bg-[#111111] text-[#F4F2EC] border-[#111111]"
+                              : "bg-[#F4F2EC] text-[#111111] border-[#111111]/30 hover:border-[#111111]"
                           }`}
                         >
                           {m.label}
@@ -1180,9 +1328,9 @@ export default function MarginGuardaV3() {
                     <button
                       type="button"
                       onClick={handleConfirmOnsitePayment}
-                      className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition"
+                      className="mg-display w-full h-13 rounded-lg bg-[#111111] hover:bg-[#FF4D00] text-[#F4F2EC] font-bold uppercase tracking-wide text-sm flex items-center justify-center gap-2 transition active:translate-y-0.5"
                     >
-                      <Banknote className="w-4 h-4 text-emerald-400" />
+                      <Banknote className="w-4 h-4 text-[#FF4D00] group-hover:text-white" />
                       {t.confirmOnsitePaidBtn} (${amountDueOnsite.toFixed(2)})
                     </button>
                   </div>
@@ -1194,7 +1342,7 @@ export default function MarginGuardaV3() {
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
-                  className="h-12 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                  className="h-12 rounded-lg bg-[#F4F2EC] hover:bg-[#111111] hover:text-[#F4F2EC] text-[#111111] border border-[#111111] font-bold text-xs flex items-center justify-center gap-1.5 transition"
                 >
                   <Download className="w-4 h-4" />
                   {t.downloadPdfBtn}
@@ -1202,7 +1350,7 @@ export default function MarginGuardaV3() {
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="h-12 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                  className="h-12 rounded-lg bg-[#F4F2EC] hover:bg-[#111111] hover:text-[#F4F2EC] text-[#111111] border border-[#111111] font-bold text-xs flex items-center justify-center gap-1.5 transition"
                 >
                   <RotateCcw className="w-4 h-4" />
                   {t.newVariationBtn}
@@ -1215,54 +1363,186 @@ export default function MarginGuardaV3() {
             {step === 1 && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-white">{t.step1Title}</h1>
-                  <p className="text-slate-300 text-sm mt-1">{t.step1Sub}</p>
+                  <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00]">
+                    // SPEC 01
+                  </span>
+                  <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase">
+                    {t.step1Title}
+                  </h1>
+                  <p className="text-[#111111]/75 text-sm mt-1">{t.step1Sub}</p>
                 </div>
                 <div className="flex flex-col items-center justify-center py-3 select-none">
                   <div className="relative flex items-center justify-center">
-                    <span aria-hidden="true" className={`absolute -inset-3 rounded-[2rem] transition-all duration-300 ${isListening ? "bg-amber-400/25 blur-md scale-110" : "bg-amber-500/10 blur-sm scale-100"}`} />
-                    {isListening && (<><span aria-hidden="true" className="absolute inset-0 rounded-3xl bg-amber-400/40 animate-ping" /><span aria-hidden="true" className="absolute -inset-4 rounded-[2rem] border-2 border-amber-400/70 animate-pulse" /></>)}
-                    <button type="button" aria-label={isListening ? t.listeningBtn : t.speakBtn} onMouseDown={startHoldRecording} onMouseUp={stopHoldRecording} onMouseLeave={stopHoldRecording} onTouchStart={(e) => { e.preventDefault(); startHoldRecording(); }} onTouchEnd={(e) => { e.preventDefault(); stopHoldRecording(); }} onTouchCancel={stopHoldRecording} onContextMenu={(e) => e.preventDefault()} className={`relative z-10 w-32 h-32 rounded-3xl flex items-center justify-center touch-none transition-all duration-200 ease-out ${isListening ? "scale-90 bg-gradient-to-br from-amber-300 via-amber-500 to-red-600 border-4 border-white shadow-[0_0_50px_rgba(251,191,36,0.85)] rotate-2" : "scale-100 bg-gradient-to-b from-[#1A1D2E] to-[#0B0D17] border-4 border-[#D4AF37]/90 shadow-[0_12px_35px_rgba(0,0,0,0.75),0_0_28px_rgba(212,175,55,0.25)] hover:border-amber-300 hover:scale-105 active:scale-90"}`}>
-                      <MarginGuardLogoMark className={`w-16 h-16 transition-transform duration-200 ${isListening ? "scale-110" : "scale-100"}`} />
+                    {isListening && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-2xl bg-[#FF4D00]/35 animate-ping"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="absolute -inset-3 rounded-3xl border-2 border-[#FF4D00] animate-pulse"
+                        />
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={isListening ? t.listeningBtn : t.speakBtn}
+                      onMouseDown={startHoldRecording}
+                      onMouseUp={stopHoldRecording}
+                      onMouseLeave={stopHoldRecording}
+                      onTouchStart={(e) => {
+                        e.preventDefault();
+                        startHoldRecording();
+                      }}
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        stopHoldRecording();
+                      }}
+                      onTouchCancel={stopHoldRecording}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={`relative z-10 w-32 h-32 rounded-2xl flex items-center justify-center touch-none transition-all duration-150 ease-out border-2 ${
+                        isListening
+                          ? "scale-95 bg-white border-[#FF4D00] shadow-[0_0_0_6px_rgba(255,77,0,0.25)]"
+                          : "scale-100 bg-white border-[#111111] shadow-[6px_6px_0px_#111111] hover:shadow-[8px_8px_0px_#FF4D00] active:translate-y-0.5"
+                      }`}
+                    >
+                      <MarginGuardLogoMark
+                        tracing={isListening}
+                        className={`w-20 h-20 transition-transform duration-150 ${
+                          isListening ? "scale-105" : "scale-100"
+                        }`}
+                      />
                     </button>
                   </div>
-                  <span className={`mt-3.5 text-xs font-bold uppercase tracking-widest transition-colors ${isListening ? "text-amber-300 animate-pulse" : "text-slate-200"}`}>{isListening ? t.listeningBtn : t.speakBtn}</span>
+                  <span
+                    className={`mg-mono mt-3.5 text-xs font-bold uppercase tracking-widest transition-colors ${
+                      isListening ? "text-[#FF4D00] animate-pulse" : "text-[#111111]"
+                    }`}
+                  >
+                    {isListening ? t.listeningBtn : t.speakBtn}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   {presetScopes.map((preset) => (
-                    <button key={preset.label} type="button" onClick={() => setScope((prev) => (prev ? `${prev} ${preset.text}` : preset.text))} className="h-14 px-3.5 rounded-2xl bg-white text-zinc-900 font-bold text-sm shadow-lg shadow-black/30 hover:bg-amber-50 active:scale-[0.98] transition text-left flex items-center justify-between"><span>+ {preset.label}</span></button>
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setScope((prev) => (prev ? `${prev} ${preset.text}` : preset.text))
+                      }
+                      className="h-14 px-3.5 rounded-lg bg-white text-[#111111] border border-[#111111] shadow-[3px_3px_0px_#111111] font-bold text-sm hover:bg-[#111111] hover:text-[#F4F2EC] active:translate-y-0.5 transition text-left flex items-center justify-between"
+                    >
+                      <span>+ {preset.label}</span>
+                    </button>
                   ))}
                 </div>
-                <div className="bg-white text-zinc-900 rounded-2xl p-4 shadow-xl shadow-black/40 space-y-2">
+                <div className="bg-white text-[#111111] rounded-xl p-4 border-2 border-[#111111] shadow-[4px_4px_0px_#111111] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">{t.scopeDetailsLabel}{isTranslating && <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin" />}</label>
+                    <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
+                      {t.scopeDetailsLabel}
+                      {isTranslating && <Loader2 className="w-3.5 h-3.5 text-[#FF4D00] animate-spin" />}
+                    </label>
                     <div className="flex items-center gap-2.5">
-                      {displayedScope.length > 0 && (<button type="button" disabled={isTranslating} onClick={handleTranslateNow} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-200 transition"><Languages className="w-3 h-3" />{t.translateNowBtn}</button>)}
-                      <span className="text-xs text-zinc-400 tabular-nums">{displayedScope.length} {t.charsLabel}</span>
-                      {displayedScope.length > 0 && (<button type="button" onClick={() => { setScope(""); setInterimText(""); }} className="text-xs font-bold text-red-600 hover:underline">{t.clearScopeBtn}</button>)}
+                      {displayedScope.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={isTranslating}
+                          onClick={handleTranslateNow}
+                          className="mg-mono inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1D4ED8]/10 text-[#1D4ED8] border border-[#1D4ED8]/40 text-xs font-bold hover:bg-[#1D4ED8] hover:text-white transition"
+                        >
+                          <Languages className="w-3 h-3" />
+                          {t.translateNowBtn}
+                        </button>
+                      )}
+                      <span className="mg-mono text-xs text-[#111111]/55 tabular-nums">
+                        {displayedScope.length} {t.charsLabel}
+                      </span>
+                      {displayedScope.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScope("");
+                            setInterimText("");
+                          }}
+                          className="mg-mono text-xs font-bold text-[#FF4D00] hover:underline"
+                        >
+                          {t.clearScopeBtn}
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <textarea rows={4} value={displayedScope} onChange={(e) => { setInterimText(""); setScope(e.target.value); }} placeholder={t.scopePlaceholder} className={`w-full text-base text-zinc-900 placeholder:text-zinc-400 bg-white rounded-xl p-3.5 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none transition-opacity ${isTranslating ? "opacity-60" : "opacity-100"}`} />
+                  <textarea
+                    rows={4}
+                    value={displayedScope}
+                    onChange={(e) => {
+                      setInterimText("");
+                      setScope(e.target.value);
+                    }}
+                    placeholder={t.scopePlaceholder}
+                    className={`w-full text-base text-[#111111] placeholder:text-[#111111]/40 bg-[#F4F2EC]/50 rounded-lg p-3.5 border border-[#111111]/35 focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00] resize-none transition-opacity ${
+                      isTranslating ? "opacity-60" : "opacity-100"
+                    }`}
+                  />
                 </div>
               </div>
             )}
 
             {step === 2 && (
               <div className="space-y-5">
-                <div><h1 className="text-2xl font-bold tracking-tight text-white">{t.step2Title}</h1><p className="text-slate-300 text-sm mt-1">{t.step2Sub}</p></div>
+                <div>
+                  <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00]">
+                    // SPEC 02
+                  </span>
+                  <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase">
+                    {t.step2Title}
+                  </h1>
+                  <p className="text-[#111111]/75 text-sm mt-1">{t.step2Sub}</p>
+                </div>
                 {photoDataUrl ? (
-                  <div className="bg-white text-zinc-900 rounded-3xl p-3 shadow-xl shadow-black/40 space-y-3">
-                    <img src={photoDataUrl} alt={t.siteEvidenceAlt} className="w-full h-64 object-cover rounded-2xl" />
-                    <button type="button" onClick={() => setPhotoDataUrl(null)} className="w-full h-12 rounded-xl bg-red-50 text-red-700 font-bold text-sm flex items-center justify-center gap-2"><Trash2 className="w-4 h-4" />{t.retakePhotoBtn}</button>
+                  <div className="bg-white text-[#111111] rounded-xl p-3 border-2 border-[#111111] shadow-[4px_4px_0px_#111111] space-y-3">
+                    <img
+                      src={photoDataUrl}
+                      alt={t.siteEvidenceAlt}
+                      className="w-full h-64 object-cover rounded-lg border border-[#111111]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDataUrl(null)}
+                      className="w-full h-12 rounded-lg bg-[#FF4D00]/10 text-[#FF4D00] border border-[#FF4D00] font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#FF4D00] hover:text-white transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {t.retakePhotoBtn}
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <label className="w-full h-56 rounded-3xl bg-white text-zinc-900 border-2 border-dashed border-zinc-300 flex flex-col items-center justify-center gap-3 cursor-pointer hover:border-amber-500 transition shadow-xl shadow-black/40">
-                      <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center"><Camera className="w-7 h-7" /></div>
-                      <div className="text-center"><p className="font-bold text-zinc-900 text-base">{t.uploadPhotoTitle}</p><p className="text-xs text-zinc-500 mt-0.5">{t.uploadPhotoSub}</p></div>
-                      <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="hidden" />
+                    <label className="w-full h-56 rounded-xl bg-white text-[#111111] border-2 border-dashed border-[#111111] flex flex-col items-center justify-center gap-3 cursor-pointer hover:border-solid hover:shadow-[4px_4px_0px_#FF4D00] transition">
+                      <div className="w-14 h-14 rounded-lg bg-[#111111] text-[#FF4D00] flex items-center justify-center">
+                        <Camera className="w-7 h-7" />
+                      </div>
+                      <div className="text-center">
+                        <p className="mg-display font-extrabold text-[#111111] text-base uppercase">
+                          {t.uploadPhotoTitle}
+                        </p>
+                        <p className="text-xs text-[#111111]/65 mt-0.5">{t.uploadPhotoSub}</p>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
                     </label>
-                    <button type="button" onClick={generateSamplePhoto} className="w-full h-12 rounded-2xl bg-white text-zinc-900 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-black/30 active:scale-[0.99] transition"><ImageIcon className="w-4 h-4 text-zinc-600" />{t.samplePhotoBtn}</button>
+                    <button
+                      type="button"
+                      onClick={generateSamplePhoto}
+                      className="w-full h-12 rounded-lg bg-white text-[#111111] border border-[#111111] shadow-[3px_3px_0px_#111111] font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#111111] hover:text-[#F4F2EC] transition"
+                    >
+                      <ImageIcon className="w-4 h-4 text-[#1D4ED8]" />
+                      {t.samplePhotoBtn}
+                    </button>
                   </div>
                 )}
               </div>
@@ -1270,76 +1550,249 @@ export default function MarginGuardaV3() {
 
             {step === 3 && (
               <div className="space-y-5">
-                <div><h1 className="text-2xl font-bold tracking-tight text-white">{t.step3Title}</h1><p className="text-slate-300 text-sm mt-1">{t.step3Sub.replace("{markup}", String(markupPct)).replace("{tax}", String(taxPct))}</p></div>
-                <div className="bg-white text-zinc-900 rounded-3xl p-5 shadow-xl shadow-black/40 space-y-3">
-                  <div className="flex justify-between items-baseline"><span className="text-sm font-bold uppercase tracking-wide text-zinc-500">{t.extraLaborLabel}</span><span className="text-xs font-semibold text-zinc-500">@ ${hourlyRate}/hr</span></div>
+                <div>
+                  <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00]">
+                    // SPEC 03
+                  </span>
+                  <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase">
+                    {t.step3Title}
+                  </h1>
+                  <p className="text-[#111111]/75 text-sm mt-1">
+                    {t.step3Sub.replace("{markup}", String(markupPct)).replace("{tax}", String(taxPct))}
+                  </p>
+                </div>
+                <div className="bg-white text-[#111111] rounded-xl p-5 border-2 border-[#111111] shadow-[4px_4px_0px_#111111] space-y-3">
+                  <div className="flex justify-between items-baseline">
+                    <span className="mg-mono text-xs font-bold uppercase tracking-wide text-[#111111]/75">
+                      {t.extraLaborLabel}
+                    </span>
+                    <span className="mg-mono text-xs font-semibold text-[#1D4ED8]">
+                      @ ${hourlyRate}/hr
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between gap-4">
-                    <button type="button" onClick={() => setHours((h) => Math.max(0, h - 0.5))} className="w-16 h-16 rounded-2xl bg-zinc-100 text-zinc-900 text-3xl font-bold active:scale-95 transition">-</button>
-                    <div className="text-center"><div className="text-4xl font-extrabold tabular-nums text-zinc-900">{hours}</div><div className="text-xs text-zinc-500 font-semibold">{t.hoursUnit}</div></div>
-                    <button type="button" onClick={() => setHours((h) => h + 0.5)} className="w-16 h-16 rounded-2xl bg-zinc-950 text-white text-3xl font-bold active:scale-95 transition">+</button>
+                    <button
+                      type="button"
+                      onClick={() => setHours((h) => Math.max(0, h - 0.5))}
+                      className="w-16 h-16 rounded-lg bg-[#F4F2EC] border border-[#111111] text-[#111111] text-3xl font-bold active:scale-95 transition"
+                    >
+                      -
+                    </button>
+                    <div className="text-center">
+                      <div className="mg-mono text-4xl font-bold tabular-nums text-[#111111]">
+                        {hours}
+                      </div>
+                      <div className="mg-mono text-xs text-[#111111]/65 font-semibold uppercase">
+                        {t.hoursUnit}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHours((h) => h + 0.5)}
+                      className="w-16 h-16 rounded-lg bg-[#111111] text-[#F4F2EC] text-3xl font-bold hover:bg-[#FF4D00] active:scale-95 transition"
+                    >
+                      +
+                    </button>
                   </div>
                 </div>
-                <div className="bg-white text-zinc-900 rounded-3xl p-5 shadow-xl shadow-black/40 space-y-3">
-                  <label className="text-sm font-bold uppercase tracking-wide text-zinc-500 block">{t.materialCostLabel}</label>
+                <div className="bg-white text-[#111111] rounded-xl p-5 border-2 border-[#111111] shadow-[4px_4px_0px_#111111] space-y-3">
+                  <label className="mg-mono text-xs font-bold uppercase tracking-wide text-[#111111]/75 block">
+                    {t.materialCostLabel}
+                  </label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-zinc-400">$</span>
-                    <input type="number" min={0} value={materialsCost} onChange={(e) => setMaterialsCost(Math.max(0, Number(e.target.value)))} className="w-full h-16 pl-10 pr-4 text-3xl font-extrabold tabular-nums bg-white text-zinc-900 border border-zinc-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                    <span className="mg-mono absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-[#111111]/45">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={materialsCost}
+                      onChange={(e) => setMaterialsCost(Math.max(0, Number(e.target.value)))}
+                      className="mg-mono w-full h-16 pl-10 pr-4 text-3xl font-bold tabular-nums bg-[#F4F2EC]/50 text-[#111111] border border-[#111111] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
+                    />
                   </div>
-                  <div className="flex gap-2">{[50, 100, 250].map((amt) => (<button key={amt} type="button" onClick={() => setMaterialsCost((m) => m + amt)} className="flex-1 h-11 rounded-xl bg-zinc-100 text-zinc-900 font-bold text-sm active:scale-95 transition">+${amt}</button>))}</div>
+                  <div className="flex gap-2">
+                    {[50, 100, 250].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setMaterialsCost((m) => m + amt)}
+                        className="mg-mono flex-1 h-11 rounded-lg bg-[#F4F2EC] border border-[#111111] text-[#111111] font-bold text-sm hover:bg-[#111111] hover:text-[#F4F2EC] active:scale-95 transition"
+                      >
+                        +${amt}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="bg-gradient-to-r from-white/10 to-white/5 border border-white/15 backdrop-blur-md text-white rounded-3xl p-5 shadow-xl space-y-2">
-                  <div className="flex justify-between items-center text-xs text-slate-300 uppercase tracking-wider font-semibold"><span>{t.clientQuoteLabel}</span><span className="text-emerald-400 font-bold">{t.silentMarkupBadge.replace("{amount}", silentMarkupProfit.toFixed(0))}</span></div>
-                  <div className="text-4xl font-extrabold tabular-nums text-amber-400">${finalTotal.toFixed(2)}</div>
+                <div className="bg-[#111111] text-[#F4F2EC] border-2 border-[#111111] rounded-xl p-5 shadow-[4px_4px_0px_#FF4D00] space-y-2">
+                  <div className="flex justify-between items-center text-xs uppercase tracking-wider font-semibold">
+                    <span className="mg-mono text-[#F4F2EC]/70">{t.clientQuoteLabel}</span>
+                    <span className="mg-mono px-2 py-0.5 rounded bg-[#1D4ED8] text-white font-bold">
+                      {t.silentMarkupBadge.replace("{amount}", silentMarkupProfit.toFixed(0))}
+                    </span>
+                  </div>
+                  <div className="mg-mono text-4xl font-bold tabular-nums text-[#FF4D00]">
+                    ${finalTotal.toFixed(2)}
+                  </div>
                 </div>
               </div>
             )}
 
             {step === 4 && (
-              <div className="bg-white text-zinc-900 rounded-3xl shadow-2xl shadow-black/50 overflow-hidden">
-                <div className="bg-zinc-950 text-white px-5 py-3.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0"><Building2 className="w-4 h-4 text-amber-400 shrink-0" /><span className="font-bold text-sm tracking-wide uppercase truncate">{companyName || "Margin Guarda"}</span></div>
-                  {userName && (<span className="text-[11px] text-zinc-300 shrink-0">{t.preparedByLabel}: <strong className="text-white">{userName}</strong></span>)}
+              <div className="bg-white text-[#111111] rounded-xl border-2 border-[#111111] shadow-[6px_6px_0px_#111111] overflow-hidden">
+                <div className="bg-[#111111] text-[#F4F2EC] px-5 py-3.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MarginGuardLogoMark inverted className="w-5 h-5 shrink-0" />
+                    <span className="mg-display font-extrabold text-sm tracking-wide uppercase truncate">
+                      {companyName || "Margin Guarda"}
+                    </span>
+                  </div>
+                  {userName && (
+                    <span className="mg-mono text-[11px] text-[#F4F2EC]/75 shrink-0">
+                      {t.preparedByLabel}: <strong className="text-[#FF4D00]">{userName}</strong>
+                    </span>
+                  )}
                 </div>
-                <div className="p-5 border-b border-dashed border-zinc-300 flex justify-between items-start">
-                  <div><h1 className="text-xl font-bold text-zinc-900">{t.workOrderTitle}</h1><p className="text-xs text-zinc-500 mt-0.5">{t.workOrderSub}</p></div>
-                  <div className="text-right"><span className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold block">{t.dateLabel}</span><span className="text-sm font-semibold text-zinc-800">{todayFormatted}</span></div>
+                <div className="p-5 border-b border-dashed border-[#111111]/40 flex justify-between items-start">
+                  <div>
+                    <h1 className="mg-display text-xl font-extrabold text-[#111111] uppercase">
+                      {t.workOrderTitle}
+                    </h1>
+                    <p className="text-xs text-[#111111]/65 mt-0.5">{t.workOrderSub}</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="mg-mono text-[10px] uppercase tracking-wider text-[#111111]/55 font-bold block">
+                      {t.dateLabel}
+                    </span>
+                    <span className="mg-mono text-sm font-bold text-[#111111]">{todayFormatted}</span>
+                  </div>
                 </div>
                 <div className="p-5 space-y-5">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">{t.scopeHeading}{isTranslating && <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin" />}</span>
-                      {!isEditingReceiptScope && (<button type="button" onClick={() => { setDraftReceiptScope(scope); setIsEditingReceiptScope(true); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-700 text-xs font-semibold hover:bg-zinc-200"><Pencil className="w-3 h-3" />{t.editBtn}</button>)}
+                      <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
+                        {t.scopeHeading}
+                        {isTranslating && <Loader2 className="w-3.5 h-3.5 text-[#FF4D00] animate-spin" />}
+                      </span>
+                      {!isEditingReceiptScope && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftReceiptScope(scope);
+                            setIsEditingReceiptScope(true);
+                          }}
+                          className="mg-mono inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#F4F2EC] border border-[#111111] text-[#111111] text-xs font-bold hover:bg-[#111111] hover:text-[#F4F2EC]"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {t.editBtn}
+                        </button>
+                      )}
                     </div>
                     {isEditingReceiptScope ? (
                       <div className="space-y-2">
-                        <textarea rows={3} value={draftReceiptScope} onChange={(e) => setDraftReceiptScope(e.target.value)} className="w-full p-3 text-sm bg-white text-zinc-900 border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                        <textarea
+                          rows={3}
+                          value={draftReceiptScope}
+                          onChange={(e) => setDraftReceiptScope(e.target.value)}
+                          className="w-full p-3 text-sm bg-white text-[#111111] border border-[#111111] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
+                        />
                         <div className="flex justify-end gap-2">
-                          <button type="button" onClick={() => setIsEditingReceiptScope(false)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700">{t.cancelBtn}</button>
-                          <button type="button" onClick={() => { setScope(draftReceiptScope); setIsEditingReceiptScope(false); }} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-950 text-white">{t.saveBtn}</button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingReceiptScope(false)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F4F2EC] border border-[#111111] text-[#111111]"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setScope(draftReceiptScope);
+                              setIsEditingReceiptScope(false);
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#111111] text-[#F4F2EC]"
+                          >
+                            {t.saveBtn}
+                          </button>
                         </div>
                       </div>
-                    ) : (<p className={`text-base text-zinc-900 leading-relaxed bg-zinc-50 p-3.5 rounded-xl border border-zinc-200 transition-opacity ${isTranslating ? "opacity-60" : "opacity-100"}`}>{scope}</p>)}
+                    ) : (
+                      <p
+                        className={`text-base text-[#111111] leading-relaxed bg-[#F4F2EC] p-3.5 rounded-lg border border-[#111111]/30 transition-opacity ${
+                          isTranslating ? "opacity-60" : "opacity-100"
+                        }`}
+                      >
+                        {scope}
+                      </p>
+                    )}
                   </div>
-                  {photoDataUrl && (<div className="space-y-1.5"><span className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">{t.photoHeading}</span><img src={photoDataUrl} alt={t.workEvidenceAlt} className="w-full h-40 object-cover rounded-2xl border border-zinc-200" /></div>)}
-                  <div className="border-t border-b border-dashed border-zinc-300 py-4 space-y-2">
-                    <div className="flex justify-between text-sm text-zinc-600"><span>{t.subtotalLabel}</span><span className="tabular-nums font-medium">${clientSubtotal.toFixed(2)}</span></div>
-                    <div className="flex justify-between text-sm text-zinc-600"><span>{t.taxLabel}</span><span className="tabular-nums font-medium">${taxAmount.toFixed(2)}</span></div>
-                    <div className="flex justify-between items-baseline pt-2"><span className="font-bold text-zinc-900 text-base">{t.totalLabel}</span><span className="text-3xl font-extrabold tabular-nums text-zinc-900">${finalTotal.toFixed(2)}</span></div>
+                  {photoDataUrl && (
+                    <div className="space-y-1.5">
+                      <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 block">
+                        {t.photoHeading}
+                      </span>
+                      <img
+                        src={photoDataUrl}
+                        alt={t.workEvidenceAlt}
+                        className="w-full h-40 object-cover rounded-lg border border-[#111111]"
+                      />
+                    </div>
+                  )}
+                  <div className="border-t border-b border-dashed border-[#111111]/40 py-4 space-y-2">
+                    <div className="flex justify-between text-sm text-[#111111]/75">
+                      <span>{t.subtotalLabel}</span>
+                      <span className="mg-mono tabular-nums font-semibold">
+                        ${clientSubtotal.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm text-[#111111]/75">
+                      <span>{t.taxLabel}</span>
+                      <span className="mg-mono tabular-nums font-semibold">
+                        ${taxAmount.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-baseline pt-2">
+                      <span className="mg-display font-extrabold text-[#111111] text-base uppercase">
+                        {t.totalLabel}
+                      </span>
+                      <span className="mg-mono text-3xl font-bold tabular-nums text-[#111111]">
+                        ${finalTotal.toFixed(2)}
+                      </span>
+                    </div>
                   </div>
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">{t.clientNameLabel}</label>
-                      <input type="text" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder={t.clientNamePlaceholder} className="w-full h-12 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                      <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 block">
+                        {t.clientNameLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={clientName}
+                        onChange={(e) => setClientName(e.target.value)}
+                        placeholder={t.clientNamePlaceholder}
+                        className="w-full h-12 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-sm focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+                      />
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">{t.emailLabel} <span className="text-red-500">*</span></label>
+                          <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 block">
+                            {t.emailLabel} <span className="text-[#FF4D00]">*</span>
+                          </label>
                           {!hasValidClientEmail && (
-                            <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold uppercase tracking-wide">{t.emailRequiredTag}</span>
+                            <span className="mg-mono px-2 py-0.5 rounded bg-[#FF4D00]/10 text-[#FF4D00] border border-[#FF4D00] text-[10px] font-bold uppercase tracking-wide">
+                              {t.emailRequiredTag}
+                            </span>
                           )}
                         </div>
-                        <button type="button" onClick={() => setClientEmails((prev) => [...prev, ""])} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-200 transition"><Plus className="w-3.5 h-3.5" />{t.addEmailBtn}</button>
+                        <button
+                          type="button"
+                          onClick={() => setClientEmails((prev) => [...prev, ""])}
+                          className="mg-mono inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#111111] text-[#F4F2EC] text-xs font-bold hover:bg-[#FF4D00] transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {t.addEmailBtn}
+                        </button>
                       </div>
                       <div className="space-y-2">
                         {clientEmails.map((emailVal, idx) => (
@@ -1348,26 +1801,72 @@ export default function MarginGuardaV3() {
                               type="email"
                               required={idx === 0}
                               value={emailVal}
-                              onChange={(e) => { const next = [...clientEmails]; next[idx] = e.target.value; setClientEmails(next); }}
-                              placeholder={idx === 0 ? t.emailPlaceholder : t.additionalEmailPlaceholder}
-                              className={`flex-1 h-12 px-3.5 rounded-xl bg-white text-zinc-900 border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${
+                              onChange={(e) => {
+                                const next = [...clientEmails];
+                                next[idx] = e.target.value;
+                                setClientEmails(next);
+                              }}
+                              placeholder={
+                                idx === 0 ? t.emailPlaceholder : t.additionalEmailPlaceholder
+                              }
+                              className={`flex-1 h-12 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border text-sm focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00] ${
                                 idx === 0 && hasSignature && !hasValidClientEmail
-                                  ? "border-amber-500 ring-2 ring-amber-500/20"
-                                  : "border-zinc-300"
+                                  ? "border-[#FF4D00] ring-2 ring-[#FF4D00]/25"
+                                  : "border-[#111111]/40"
                               }`}
                             />
-                            {clientEmails.length > 1 && (<button type="button" aria-label="Remove email" onClick={() => setClientEmails((prev) => prev.filter((_, i) => i !== idx))} className="w-11 h-12 rounded-xl bg-zinc-100 text-zinc-600 hover:bg-red-50 hover:text-red-600 flex items-center justify-center shrink-0 transition"><X className="w-4 h-4" /></button>)}
+                            {clientEmails.length > 1 && (
+                              <button
+                                type="button"
+                                aria-label="Remove email"
+                                onClick={() =>
+                                  setClientEmails((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="w-11 h-12 rounded-lg bg-[#F4F2EC] border border-[#111111]/30 text-[#111111] hover:bg-[#FF4D00] hover:text-white flex items-center justify-center shrink-0 transition"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between"><span className="text-xs font-bold uppercase tracking-wider text-zinc-500">{t.signHeading}</span>{hasSignature && (<button type="button" onClick={clearSignature} className="text-xs font-semibold text-red-600">{t.clearBtn}</button>)}</div>
-                    <p className="text-xs text-zinc-500 leading-snug">{t.signNotice.replace("{company}", companyName || "the contractor")}</p>
-                    <div className="relative h-40 w-full rounded-2xl bg-white border-2 border-zinc-300 overflow-hidden touch-none">
-                      {!hasSignature && (<span className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-zinc-400">{t.signPlaceholder}</span>)}
-                      <canvas ref={canvasRef} onMouseDown={startDrawing} onMouseMove={draw} onMouseUp={stopDrawing} onMouseLeave={stopDrawing} onTouchStart={startDrawing} onTouchMove={draw} onTouchEnd={stopDrawing} className="w-full h-full cursor-crosshair" />
+                    <div className="flex items-center justify-between">
+                      <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75">
+                        {t.signHeading}
+                      </span>
+                      {hasSignature && (
+                        <button
+                          type="button"
+                          onClick={clearSignature}
+                          className="mg-mono text-xs font-bold text-[#FF4D00] hover:underline"
+                        >
+                          {t.clearBtn}
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#111111]/65 leading-snug">
+                      {t.signNotice.replace("{company}", companyName || "the contractor")}
+                    </p>
+                    <div className="relative h-40 w-full rounded-lg bg-[#F4F2EC]/40 border-2 border-[#111111] overflow-hidden touch-none">
+                      {!hasSignature && (
+                        <span className="mg-mono pointer-events-none absolute inset-0 flex items-center justify-center text-xs uppercase tracking-wider text-[#111111]/40">
+                          {t.signPlaceholder}
+                        </span>
+                      )}
+                      <canvas
+                        ref={canvasRef}
+                        onMouseDown={startDrawing}
+                        onMouseMove={draw}
+                        onMouseUp={stopDrawing}
+                        onMouseLeave={stopDrawing}
+                        onTouchStart={startDrawing}
+                        onTouchMove={draw}
+                        onTouchEnd={stopDrawing}
+                        className="w-full h-full cursor-crosshair"
+                      />
                     </div>
                   </div>
                 </div>
@@ -1378,16 +1877,43 @@ export default function MarginGuardaV3() {
       </main>
 
       {!isConfirmed && (
-        <div className="fixed bottom-0 inset-x-0 z-30 bg-black/90 backdrop-blur-xl border-t border-white/10 px-4 py-3">
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-[#F4F2EC]/95 backdrop-blur-md border-t-2 border-[#111111] px-4 py-3">
           <div className="max-w-lg mx-auto flex items-center gap-3">
-            {step > 1 && (<button type="button" onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)} className="h-14 px-5 rounded-2xl bg-white/10 border border-white/15 text-white font-bold text-base flex items-center justify-center gap-1 active:scale-95 transition"><ChevronLeft className="w-5 h-5" />{t.backBtn}</button>)}
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}
+                className="h-14 px-5 rounded-lg bg-white border border-[#111111] text-[#111111] font-bold text-base flex items-center justify-center gap-1 hover:bg-[#111111] hover:text-[#F4F2EC] active:scale-95 transition"
+              >
+                <ChevronLeft className="w-5 h-5" />
+                {t.backBtn}
+              </button>
+            )}
             {step < 4 ? (
-              <button type="button" disabled={step === 1 && scope.trim().length === 0} onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)} className="flex-1 h-14 rounded-2xl bg-white disabled:bg-white/10 text-zinc-950 disabled:text-slate-500 font-bold text-base flex items-center justify-center gap-2 shadow-lg active:scale-[0.99] transition">
-                {step === 1 && t.nextStep1Btn}{step === 2 && (photoDataUrl ? t.nextStep2PhotoBtn : t.nextStep2SkipBtn)}{step === 3 && t.nextStep3Btn}<ChevronRight className="w-5 h-5" />
+              <button
+                type="button"
+                disabled={step === 1 && scope.trim().length === 0}
+                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                className="mg-display flex-1 h-14 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-extrabold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
+              >
+                {step === 1 && t.nextStep1Btn}
+                {step === 2 && (photoDataUrl ? t.nextStep2PhotoBtn : t.nextStep2SkipBtn)}
+                {step === 3 && t.nextStep3Btn}
+                <ChevronRight className="w-5 h-5" />
               </button>
             ) : (
-              <button type="button" disabled={!canApprove || isSubmitting} onClick={handleApproveAndSign} className={`flex-1 h-14 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.99] ${canApprove ? "bg-gradient-to-r from-emerald-400 to-emerald-500 text-zinc-950 hover:from-emerald-300 hover:to-emerald-400" : "bg-white/10 text-slate-500 cursor-not-allowed"}`}>
-                <Check className="w-5 h-5" />{isSubmitting ? t.approvingBtn : t.approveBtn}
+              <button
+                type="button"
+                disabled={!canApprove || isSubmitting}
+                onClick={handleApproveAndSign}
+                className={`mg-display flex-1 h-14 rounded-lg font-extrabold uppercase tracking-wide text-base flex items-center justify-center gap-2 border-2 border-[#111111] transition active:translate-y-0.5 ${
+                  canApprove
+                    ? "bg-[#FF4D00] text-white hover:bg-[#E04400] shadow-[3px_3px_0px_#111111]"
+                    : "bg-[#111111]/15 border-[#111111]/20 text-[#111111]/40 cursor-not-allowed"
+                }`}
+              >
+                <Check className="w-5 h-5" />
+                {isSubmitting ? t.approvingBtn : t.approveBtn}
               </button>
             )}
           </div>
@@ -1395,74 +1921,128 @@ export default function MarginGuardaV3() {
       )}
 
       {showHistory && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center overflow-y-auto">
-          <div className="bg-white text-zinc-900 w-full max-w-lg rounded-t-3xl p-6 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 bg-[#111111]/75 backdrop-blur-xs flex items-end justify-center overflow-y-auto">
+          <div className="bg-[#F4F2EC] text-[#111111] w-full max-w-lg rounded-t-2xl border-t-2 border-x-2 border-[#111111] p-6 space-y-4 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between shrink-0">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-bold text-zinc-900">{t.historyTitle}</h2>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 text-[10px] font-bold">
-                    <Cloud className="w-3 h-3 text-emerald-600" />
+                  <h2 className="mg-display text-lg font-extrabold text-[#111111] uppercase">
+                    {t.historyTitle}
+                  </h2>
+                  <span className="mg-mono inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1D4ED8]/10 text-[#1D4ED8] border border-[#1D4ED8]/40 text-[10px] font-bold">
+                    <Cloud className="w-3 h-3" />
                     {ledgerSource === "supabase" ? t.cloudSyncedBadge : t.localCacheBadge}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-500">{t.historySub}</p>
+                <p className="text-xs text-[#111111]/70">{t.historySub}</p>
               </div>
-              <button type="button" onClick={() => setShowHistory(false)} className="w-9 h-9 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center"><X className="w-5 h-5" /></button>
+              <button
+                type="button"
+                onClick={() => setShowHistory(false)}
+                className="w-9 h-9 rounded-lg bg-white border border-[#111111] text-[#111111] flex items-center justify-center hover:bg-[#111111] hover:text-[#F4F2EC]"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 shrink-0">
-              <div className="bg-zinc-950 text-white rounded-2xl p-3.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">{t.totalProtectedLabel}</span>
-                <span className="text-xl font-extrabold text-amber-400 tabular-nums">${totalProtectedAmount.toFixed(2)}</span>
+              <div className="bg-[#111111] text-[#F4F2EC] rounded-xl p-3.5 border border-[#111111]">
+                <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#F4F2EC]/70 block">
+                  {t.totalProtectedLabel}
+                </span>
+                <span className="mg-mono text-xl font-bold text-[#FF4D00] tabular-nums">
+                  ${totalProtectedAmount.toFixed(2)}
+                </span>
               </div>
-              <div className="bg-zinc-100 text-zinc-900 rounded-2xl p-3.5 border border-zinc-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">{t.unpaidBalanceLabel}</span>
-                <span className="text-xl font-extrabold text-zinc-900 tabular-nums">${unpaidBalanceAmount.toFixed(2)}</span>
+              <div className="bg-white text-[#111111] rounded-xl p-3.5 border-2 border-[#111111]">
+                <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]/65 block">
+                  {t.unpaidBalanceLabel}
+                </span>
+                <span className="mg-mono text-xl font-bold text-[#111111] tabular-nums">
+                  ${unpaidBalanceAmount.toFixed(2)}
+                </span>
               </div>
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
               {isLoadingOrders ? (
-                <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 text-amber-500 animate-spin" /></div>
+                <div className="py-12 flex justify-center">
+                  <Loader2 className="w-6 h-6 text-[#FF4D00] animate-spin" />
+                </div>
               ) : orders.length === 0 ? (
-                <div className="py-10 text-center space-y-1.5 bg-zinc-50 rounded-2xl border border-zinc-200 p-4">
-                  <p className="font-bold text-sm text-zinc-800">{t.historyEmptyTitle}</p>
-                  <p className="text-xs text-zinc-500">{t.historyEmptySub}</p>
+                <div className="py-10 text-center space-y-1.5 bg-white rounded-xl border border-[#111111] p-4">
+                  <p className="mg-display font-bold text-sm text-[#111111] uppercase">
+                    {t.historyEmptyTitle}
+                  </p>
+                  <p className="text-xs text-[#111111]/65">{t.historyEmptySub}</p>
                 </div>
               ) : (
                 orders.map((ord) => {
                   const isPaid = ord.status === "paid";
                   const formattedDate = ord.created_at
-                    ? new Date(ord.created_at).toLocaleDateString(lang === "ES" ? "es-US" : "en-US", { month: "short", day: "numeric" })
+                    ? new Date(ord.created_at).toLocaleDateString(
+                        lang === "ES" ? "es-US" : "en-US",
+                        { month: "short", day: "numeric" }
+                      )
                     : "";
                   return (
-                    <div key={ord.order_id} className="bg-zinc-50 border border-zinc-200 rounded-2xl p-3.5 space-y-2">
+                    <div
+                      key={ord.order_id}
+                      className="bg-white border border-[#111111] rounded-xl p-3.5 space-y-2 shadow-[2px_2px_0px_#111111]"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold text-zinc-900">#{ord.order_id}</span>
-                          {formattedDate && <span className="text-[11px] text-zinc-400">{formattedDate}</span>}
-                          {ord.client_name && <span className="text-[11px] font-semibold text-zinc-600 truncate max-w-[110px]">• {ord.client_name}</span>}
+                          <span className="mg-mono text-xs font-bold text-[#111111]">
+                            #{ord.order_id}
+                          </span>
+                          {formattedDate && (
+                            <span className="mg-mono text-[11px] text-[#111111]/55">
+                              {formattedDate}
+                            </span>
+                          )}
+                          {ord.client_name && (
+                            <span className="text-[11px] font-semibold text-[#111111]/75 truncate max-w-[110px]">
+                              // {ord.client_name}
+                            </span>
+                          )}
                         </div>
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${isPaid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
-                          {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                        <span
+                          className={`mg-mono inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${
+                            isPaid
+                              ? "bg-emerald-100 text-emerald-900 border-emerald-700"
+                              : "bg-[#FF4D00]/10 text-[#FF4D00] border-[#FF4D00]"
+                          }`}
+                        >
+                          {isPaid ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <Clock className="w-3 h-3" />
+                          )}
                           {isPaid ? t.statusPaid : t.statusUnpaid}
                         </span>
                       </div>
-                      <p className="text-xs text-zinc-700 line-clamp-2">{ord.scope}</p>
+                      <p className="text-xs text-[#111111]/85 line-clamp-2">{ord.scope}</p>
                       <div className="flex items-center justify-between pt-1">
-                        <span className="text-base font-extrabold text-zinc-900 tabular-nums">${Number(ord.total || 0).toFixed(2)}</span>
+                        <span className="mg-mono text-base font-bold text-[#111111] tabular-nums">
+                          ${Number(ord.total || 0).toFixed(2)}
+                        </span>
                         <div className="flex items-center gap-2">
                           {ord.payment_url && !isPaid && (
-                            <a href={ord.payment_url} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold inline-flex items-center gap-1">
-                              {t.reopenPayLinkBtn}<ExternalLink className="w-3 h-3" />
+                            <a
+                              href={ord.payment_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mg-mono px-2.5 py-1 rounded bg-[#1D4ED8] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                            >
+                              {t.reopenPayLinkBtn}
+                              <ExternalLink className="w-3 h-3" />
                             </a>
                           )}
                           {!isPaid && (
                             <button
                               type="button"
                               onClick={() => handleMarkOrderPaid(ord.order_id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition"
+                              className="mg-mono px-2.5 py-1 rounded bg-[#111111] text-[#F4F2EC] text-[11px] font-bold hover:bg-[#FF4D00] transition"
                             >
                               {t.markPaidBtn}
                             </button>
@@ -1479,48 +2059,188 @@ export default function MarginGuardaV3() {
       )}
 
       {showSettings && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center overflow-y-auto">
-          <div className="bg-white text-zinc-900 w-full max-w-lg rounded-t-3xl p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[#111111]/75 backdrop-blur-xs flex items-end justify-center overflow-y-auto">
+          <div className="bg-[#F4F2EC] text-[#111111] w-full max-w-lg rounded-t-2xl border-t-2 border-x-2 border-[#111111] p-6 space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <div><h2 className="text-lg font-bold text-zinc-900">{t.settingsTitle}</h2><p className="text-xs text-zinc-500">{t.settingsSub}</p></div>
-              <button type="button" onClick={() => { persistProfile(); setShowSettings(false); }} className="w-9 h-9 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center"><X className="w-5 h-5" /></button>
+              <div>
+                <h2 className="mg-display text-lg font-extrabold text-[#111111] uppercase">
+                  {t.settingsTitle}
+                </h2>
+                <p className="text-xs text-[#111111]/70">{t.settingsSub}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  persistProfile();
+                  setShowSettings(false);
+                }}
+                className="w-9 h-9 rounded-lg bg-white border border-[#111111] text-[#111111] flex items-center justify-center hover:bg-[#111111] hover:text-[#F4F2EC]"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.companyNameLabel}</label><input type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm font-bold" /></div>
-              <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.userNameLabel}</label><input type="text" value={userName} onChange={(e) => setUserName(e.target.value)} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm font-bold" /></div>
+              <div>
+                <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                  {t.companyNameLabel}
+                </label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                  {t.userNameLabel}
+                </label>
+                <input
+                  type="text"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm font-bold"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.rateLabel}</label><input type="number" value={hourlyRate} onChange={(e) => setHourlyRate(Number(e.target.value))} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 font-bold" /></div>
-              <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.markupLabel}</label><input type="number" value={markupPct} onChange={(e) => setMarkupPct(Number(e.target.value))} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 font-bold" /></div>
-              <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.taxPctLabel}</label><input type="number" step="0.1" value={taxPct} onChange={(e) => setTaxPct(Number(e.target.value))} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 font-bold" /></div>
+              <div>
+                <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                  {t.rateLabel}
+                </label>
+                <input
+                  type="number"
+                  value={hourlyRate}
+                  onChange={(e) => setHourlyRate(Number(e.target.value))}
+                  className="mg-mono w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] font-bold"
+                />
+              </div>
+              <div>
+                <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                  {t.markupLabel}
+                </label>
+                <input
+                  type="number"
+                  value={markupPct}
+                  onChange={(e) => setMarkupPct(Number(e.target.value))}
+                  className="mg-mono w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] font-bold"
+                />
+              </div>
+              <div>
+                <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                  {t.taxPctLabel}
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={taxPct}
+                  onChange={(e) => setTaxPct(Number(e.target.value))}
+                  className="mg-mono w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] font-bold"
+                />
+              </div>
             </div>
             <div>
-              <label className="text-xs font-bold text-zinc-500 block mb-1">{t.dialectSettingLabel}</label>
-              <select value={dialect} onChange={(e) => handleDialectChange(e.target.value as SpanishDialect)} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm font-bold">
-                {SPANISH_DIALECTS.map((d) => (<option key={d.code} value={d.code}>{d.fullLabel}</option>))}
+              <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                {t.dialectSettingLabel}
+              </label>
+              <select
+                value={dialect}
+                onChange={(e) => handleDialectChange(e.target.value as SpanishDialect)}
+                className="w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm font-bold"
+              >
+                {SPANISH_DIALECTS.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.fullLabel}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold text-zinc-500 block mb-1">{t.officeEmailLabel}</label>
-              <input type="email" value={contractorEmail} onChange={(e) => setContractorEmail(e.target.value)} placeholder={t.officeEmailPlaceholder} className="w-full h-11 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm" />
+              <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                {t.officeEmailLabel}
+              </label>
+              <input
+                type="email"
+                value={contractorEmail}
+                onChange={(e) => setContractorEmail(e.target.value)}
+                placeholder={t.officeEmailPlaceholder}
+                className="w-full h-11 px-3.5 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm"
+              />
             </div>
-            <div className="border-t border-zinc-200 pt-3 space-y-3">
+            <div className="border-t-2 border-[#111111]/15 pt-3 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-700 flex items-center gap-1.5"><CreditCard className="w-3.5 h-3.5 text-emerald-600" />{t.payoutSectionTitle}</span>
-                {stripeAccountId && (<span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">{t.stripeConnectedBadge}</span>)}
+                <span className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  {t.payoutSectionTitle}
+                </span>
+                {stripeAccountId && (
+                  <span className="mg-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-700 text-[11px] font-bold">
+                    {t.stripeConnectedBadge}
+                  </span>
+                )}
               </div>
-              <button type="button" disabled={isConnectingStripe} onClick={handleConnectStripe} className="w-full h-11 px-3 rounded-xl bg-[#635BFF] hover:bg-[#5249F5] text-white font-bold text-xs flex items-center justify-center gap-2 transition">
-                {isConnectingStripe ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}{t.stripeConnectBtn}
+              <button
+                type="button"
+                disabled={isConnectingStripe}
+                onClick={handleConnectStripe}
+                className="w-full h-11 px-3 rounded-lg bg-[#635BFF] hover:bg-[#5249F5] text-white border border-[#111111] font-bold text-xs flex items-center justify-center gap-2 transition"
+              >
+                {isConnectingStripe ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CreditCard className="w-4 h-4" />
+                )}
+                {t.stripeConnectBtn}
               </button>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.venmoHandleLabel}</label><input type="text" value={venmoHandle} onChange={(e) => setVenmoHandle(e.target.value)} placeholder={t.venmoHandlePlaceholder} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm" /></div>
-                <div><label className="text-xs font-bold text-zinc-500 block mb-1">{t.cashAppTagLabel}</label><input type="text" value={cashAppTag} onChange={(e) => setCashAppTag(e.target.value)} placeholder={t.cashAppTagPlaceholder} className="w-full h-11 px-3 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm" /></div>
+                <div>
+                  <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                    {t.venmoHandleLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={venmoHandle}
+                    onChange={(e) => setVenmoHandle(e.target.value)}
+                    placeholder={t.venmoHandlePlaceholder}
+                    className="w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mg-mono text-xs font-bold text-[#111111]/75 block mb-1">
+                    {t.cashAppTagLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={cashAppTag}
+                    onChange={(e) => setCashAppTag(e.target.value)}
+                    placeholder={t.cashAppTagPlaceholder}
+                    className="w-full h-11 px-3 rounded-lg bg-white text-[#111111] border border-[#111111] text-sm"
+                  />
+                </div>
               </div>
             </div>
             <div className="space-y-2 pt-1">
-              <button type="button" onClick={() => { persistProfile(); setShowSettings(false); }} className="w-full h-13 rounded-2xl bg-zinc-950 text-white font-bold">{t.saveDefaultsBtn}</button>
-              <button type="button" onClick={handleSignOut} className="w-full h-11 rounded-2xl bg-zinc-100 text-zinc-700 font-semibold text-sm flex items-center justify-center gap-1.5 hover:bg-zinc-200 transition"><LogOut className="w-4 h-4" />{t.switchProfileBtn}</button>
-              <p className="text-center text-[11px] font-semibold tracking-wider uppercase text-zinc-400 pt-1">Margin Guarda V3</p>
+              <button
+                type="button"
+                onClick={() => {
+                  persistProfile();
+                  setShowSettings(false);
+                }}
+                className="mg-display w-full h-13 rounded-lg bg-[#111111] hover:bg-[#FF4D00] text-[#F4F2EC] font-extrabold uppercase tracking-wide transition"
+              >
+                {t.saveDefaultsBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="w-full h-11 rounded-lg bg-white border border-[#111111] text-[#111111] font-bold text-sm flex items-center justify-center gap-1.5 hover:bg-[#111111] hover:text-[#F4F2EC] transition"
+              >
+                <LogOut className="w-4 h-4" />
+                {t.switchProfileBtn}
+              </button>
+              <p className="mg-mono text-center text-[11px] font-bold tracking-wider uppercase text-[#111111]/55 pt-1">
+                MARGIN GUARDA V3 // SWISS INDUSTRIAL STANDARD
+              </p>
             </div>
           </div>
         </div>
