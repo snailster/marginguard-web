@@ -1,16 +1,18 @@
 {
-  "name": "MarginGuard",
+  "name": "MarginGuard — Field Change Orders",
   "short_name": "MarginGuard",
-  "description": "Site Variation and Profit Protector for Contractors",
+  "description": "Fast bilingual voice-to-PDF work change orders and client sign-off on site.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B0F12",
-  "theme_color": "#0B0F12",
+  "background_color": "#F5F5F4",
+  "theme_color": "#1C1917",
+  "orientation": "portrait",
   "icons": [
     {
-      "src": "/icon.png",
-      "sizes": "512x512",
-      "type": "image/png"
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

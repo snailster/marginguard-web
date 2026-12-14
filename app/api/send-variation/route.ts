@@ -1,18 +1,14 @@
-import { NextResponse } from "next/server";
-import { Resend } from "resend";
+﻿import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(request: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "RESEND_API_KEY is not configured in environment variables." },
-        { status: 500 }
-      );
-    }
-
-    const body = await request.json();
+    const body = await req.json();
     const {
+      orderId,
+      companyName,
+      userName,
+      clientName,
+      clientEmails,
       clientEmail,
       contractorEmail,
       scope,
@@ -22,90 +18,158 @@ export async function POST(request: Request) {
       date,
       lang,
       pdfBase64,
-      orderId,
+      paymentUrl,
+      venmoHandle,
+      cashAppTag,
     } = body;
 
-    const recipients: string[] = [];
-    if (clientEmail && clientEmail.includes("@")) recipients.push(clientEmail.trim());
-    if (contractorEmail && contractorEmail.includes("@")) {
-      recipients.push(contractorEmail.trim());
-    } else if (process.env.CONTRACTOR_EMAIL) {
-      recipients.push(process.env.CONTRACTOR_EMAIL);
+    const apiKey = process.env.RESEND_API_KEY;
+    const fromEmail =
+      process.env.RESEND_FROM_EMAIL || "MarginGuard <onboarding@resend.dev>";
+
+    const rawList: unknown[] = [
+      ...(Array.isArray(clientEmails) ? clientEmails : []),
+      clientEmail,
+      contractorEmail,
+    ];
+
+    const recipients = Array.from(
+      new Set(
+        rawList
+          .filter((e): e is string => typeof e === "string")
+          .map((e) => e.trim())
+          .filter((e) => e.includes("@"))
+      )
+    );
+
+    if (!apiKey || recipients.length === 0) {
+      return NextResponse.json({
+        success: false,
+        skipped: true,
+        message: "Email skipped (no RESEND_API_KEY configured or no recipient email provided).",
+      });
     }
 
-    if (recipients.length === 0) {
-      return NextResponse.json(
-        { skipped: true, message: "No recipient email provided." },
-        { status: 200 }
-      );
-    }
+    const isEs = lang === "ES";
+    const companyDisplay = companyName || "MarginGuard Contractor";
+    const subject = isEs
+      ? `${companyDisplay} - Orden de Cambio Aprobada #${orderId} ($${Number(total).toFixed(2)})`
+      : `${companyDisplay} - Approved Work Change Order #${orderId} ($${Number(total).toFixed(2)})`;
 
-    const resend = new Resend(apiKey);
-    const isES = lang === "ES";
+    const cleanVenmo = venmoHandle ? String(venmoHandle).replace(/^@/, "") : "";
+    const venmoDeepLink = cleanVenmo
+      ? `https://venmo.com/${encodeURIComponent(cleanVenmo)}?txn=pay&amount=${Number(total).toFixed(2)}&note=${encodeURIComponent(`Change Order #${orderId}`)}`
+      : "";
 
-    const subject = isES
-      ? `Orden de Cambio Aprobada #${orderId} - $${Number(total).toFixed(2)}`
-      : `Approved Work Change Order #${orderId} - $${Number(total).toFixed(2)}`;
+    const cleanCashApp = cashAppTag ? String(cashAppTag).replace(/^\$/, "") : "";
+    const cashAppDirectLink = cleanCashApp
+      ? `https://cash.app/$${encodeURIComponent(cleanCashApp)}/${Number(total).toFixed(2)}`
+      : "";
 
     const html = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1c1917; padding: 24px; border: 1px solid #e7e5e4; border-radius: 12px;">
-        <h2 style="margin: 0 0 4px 0; font-size: 20px;">
-          ${isES ? "Orden de Cambio Aprobada" : "Approved Work Change Order"}
-        </h2>
-        <p style="margin: 0 0 20px 0; color: #78716c; font-size: 13px;">
-          Ref #${orderId} | ${date}
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #18181b;">
+        <p style="font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; color: #d97706; margin-bottom: 4px;">
+          ${companyDisplay}
         </p>
-        <div style="background: #f5f5f4; padding: 16px; border-radius: 8px; margin-bottom: 20px;">
-          <strong style="display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #57534e; margin-bottom: 6px;">
-            ${isES ? "Descripcion del Trabajo" : "Scope of Additional Work"}
-          </strong>
-          <p style="margin: 0; font-size: 15px; line-height: 1.5;">${scope}</p>
+        <h2 style="margin-top: 0; margin-bottom: 6px;">
+          ${isEs ? "Orden de Cambio Aprobada" : "Approved Work Change Order"}
+        </h2>
+        <p style="color: #52525b; font-size: 14px; margin-top: 0;">
+          Ref #${orderId} &bull; ${date}${userName ? ` &bull; ${isEs ? "Preparado por" : "Prepared by"} ${userName}` : ""}${clientName ? ` &bull; ${isEs ? "Cliente" : "Client"}: ${clientName}` : ""}
+        </p>
+        <div style="background: #f4f4f5; padding: 16px; border-radius: 10px; margin: 16px 0;">
+          <p style="font-size: 12px; font-weight: bold; text-transform: uppercase; color: #71717a; margin: 0 0 6px 0;">
+            ${isEs ? "Alcance Aprobado" : "Approved Scope"}
+          </p>
+          <p style="margin: 0; font-size: 15px; line-height: 1.5;">${scope || "-"}</p>
         </div>
         <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
           <tr>
-            <td style="padding: 6px 0; color: #57534e;">${isES ? "Subtotal" : "Subtotal"}</td>
+            <td style="padding: 6px 0; color: #52525b;">Subtotal</td>
             <td style="padding: 6px 0; text-align: right;">$${Number(subtotal).toFixed(2)}</td>
           </tr>
           <tr>
-            <td style="padding: 6px 0; color: #57534e;">${isES ? "Impuesto" : "Estimated Tax"}</td>
+            <td style="padding: 6px 0; color: #52525b;">${isEs ? "Impuesto" : "Tax"}</td>
             <td style="padding: 6px 0; text-align: right;">$${Number(tax).toFixed(2)}</td>
           </tr>
-          <tr style="border-top: 2px solid #1c1917; font-weight: 700; font-size: 17px;">
-            <td style="padding: 12px 0 0 0;">${isES ? "Precio Total Cotizado" : "Total Quoted Price"}</td>
-            <td style="padding: 12px 0 0 0; text-align: right;">$${Number(total).toFixed(2)}</td>
+          <tr style="border-top: 1px solid #e4e4e7; font-weight: bold; font-size: 18px;">
+            <td style="padding: 10px 0;">${isEs ? "Total Aprobado" : "Total Approved"}</td>
+            <td style="padding: 10px 0; text-align: right;">$${Number(total).toFixed(2)}</td>
           </tr>
         </table>
-        <p style="margin-top: 24px; font-size: 12px; color: #78716c;">
-          ${
-            isES
-              ? "El recibo firmado en formato PDF se adjunta a este correo."
-              : "The signed PDF receipt is attached to this email for your records."
-          }
-        </p>
+
+        ${
+          paymentUrl
+            ? `<div style="margin: 22px 0 12px; text-align: center;">
+                <a href="${paymentUrl}" style="display: inline-block; background: #10b981; color: #09090b; font-weight: 800; font-size: 16px; text-decoration: none; padding: 14px 26px; border-radius: 12px;">
+                  ${isEs ? "Pagar Ahora (Apple Pay / Google Pay / Tarjeta / Cash App)" : "Pay Now (Apple Pay / Google Pay / Card / Cash App)"}
+                </a>
+                <p style="font-size: 11px; color: #71717a; margin-top: 6px;">
+                  ${isEs ? "Incluye 4.2% de cargo por procesamiento digital." : "Includes a 4.2% online payment convenience fee."}
+                </p>
+              </div>`
+            : ""
+        }
+
+        ${
+          venmoDeepLink || cashAppDirectLink
+            ? `<div style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed #d4d4d8; text-align: center; font-size: 13px;">
+                <p style="color: #52525b; margin: 0 0 8px 0;">
+                  ${isEs ? "Pago directo:" : "Direct peer-to-peer payment:"}
+                </p>
+                ${
+                  venmoDeepLink
+                    ? `<a href="${venmoDeepLink}" style="display: inline-block; margin: 4px; padding: 8px 16px; background: #008CFF; color: #fff; font-weight: 700; text-decoration: none; border-radius: 8px;">Venmo (@${cleanVenmo})</a>`
+                    : ""
+                }
+                ${
+                  cashAppDirectLink
+                    ? `<a href="${cashAppDirectLink}" style="display: inline-block; margin: 4px; padding: 8px 16px; background: #00D632; color: #09090b; font-weight: 700; text-decoration: none; border-radius: 8px;">Cash App ($${cleanCashApp})</a>`
+                    : ""
+                }
+              </div>`
+            : ""
+        }
       </div>
     `;
 
-    const attachments = pdfBase64
-      ? [{ filename: `MarginGuard-Order-${orderId}.pdf`, content: pdfBase64 }]
-      : [];
-
-    const { data, error } = await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL || "MarginGuard <onboarding@resend.dev>",
+    const resendPayload: Record<string, unknown> = {
+      from: fromEmail,
       to: recipients,
       subject,
       html,
-      attachments,
-    });
+    };
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    if (pdfBase64) {
+      resendPayload.attachments = [
+        {
+          filename: `MarginGuard-${orderId}.pdf`,
+          content: pdfBase64,
+        },
+      ];
     }
 
-    return NextResponse.json({ success: true, id: data?.id });
+    const resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(resendPayload),
+    });
+
+    if (!resendRes.ok) {
+      const errText = await resendRes.text();
+      return NextResponse.json(
+        { success: false, error: errText },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
   } catch (err) {
-    console.error("Email route error:", err);
     return NextResponse.json(
-      { error: "Failed to send variation email." },
+      { success: false, error: String(err) },
       { status: 500 }
     );
   }
