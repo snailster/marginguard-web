@@ -1,71 +1,59 @@
-import { NextRequest, NextResponse } from "next/server";
-import { SPANISH_DIALECTS, SpanishDialect } from "../../../lib/translations";
+import { NextResponse } from "next/server";
 
-export async function POST(req: NextRequest) {
+export async function POST(request: Request) {
   try {
-    const { text, targetLang, dialect } = await req.json();
-
+    const { text, targetLang } = await request.json();
     if (!text || typeof text !== "string" || !text.trim()) {
-      return NextResponse.json({ translatedText: "" });
+      return NextResponse.json({ translatedText: text || "" });
     }
 
-    const cleanText = text.trim();
-    const isSpanish = targetLang === "ES";
-    const dialectInfo = SPANISH_DIALECTS.find((d) => d.code === (dialect as SpanishDialect)) || SPANISH_DIALECTS[0];
+    const sl = targetLang === "ES" ? "en" : "es";
+    const tl = targetLang === "ES" ? "es" : "en";
 
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (apiKey) {
-      try {
-        const systemPrompt = isSpanish
-          ? `You are an expert bilingual construction and home-services translator. Translate the following work-order scope note into natural, clear, professional ${dialectInfo.regionHint}. Keep numbers, measurements, and technical details exact. Return ONLY the translated text without quotes or commentary.`
-          : "You are an expert bilingual construction and home-services translator. Translate the following work-order scope note into natural, clear, professional US English. Keep numbers, measurements, and technical details exact. Return ONLY the translated text without quotes or commentary.";
-
-        const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            temperature: 0.2,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: cleanText },
-            ],
-          }),
-        });
-
-        if (aiRes.ok) {
-          const data = await aiRes.json();
-          const out = data?.choices?.[0]?.message?.content?.trim();
-          if (out) {
-            return NextResponse.json({ translatedText: out });
-          }
+    // Primary: MyMemory API (reliable server-side JSON endpoint)
+    try {
+      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+        text
+      )}&langpair=${sl}|${tl}`;
+      const mmRes = await fetch(mmUrl, { cache: "no-store" });
+      if (mmRes.ok) {
+        const mmData = await mmRes.json();
+        const candidate = mmData?.responseData?.translatedText;
+        if (
+          candidate &&
+          typeof candidate === "string" &&
+          !candidate.toUpperCase().includes("MYMEMORY WARNING")
+        ) {
+          return NextResponse.json({ translatedText: candidate });
         }
-      } catch {
-        // Fall through to free translation endpoint
       }
+    } catch {
+      // Fall through to secondary endpoint
     }
 
-    const langPair = isSpanish ? "en|es" : "es|en";
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
-      cleanText
-    )}&langpair=${encodeURIComponent(langPair)}`;
+    // Secondary fallback: Google GTX endpoint
+    const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(
+      text
+    )}`;
+    const gRes = await fetch(gUrl, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      cache: "no-store",
+    });
 
-    const fallbackRes = await fetch(url);
-    if (fallbackRes.ok) {
-      const fbData = await fallbackRes.json();
-      const translated = fbData?.responseData?.translatedText;
-      if (translated && typeof translated === "string") {
+    if (gRes.ok) {
+      const data = await gRes.json();
+      const translated = Array.isArray(data?.[0])
+        ? data[0].map((chunk: [string]) => chunk?.[0] || "").join("")
+        : "";
+      if (translated) {
         return NextResponse.json({ translatedText: translated });
       }
     }
 
-    return NextResponse.json({ translatedText: cleanText });
+    return NextResponse.json({ translatedText: text, fallback: true });
   } catch {
     return NextResponse.json(
-      { error: "Translation request failed" },
+      { error: "Translation failed" },
       { status: 500 }
     );
   }
