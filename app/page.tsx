@@ -71,6 +71,9 @@ const MG_LOGO_PIECES: { points: string; isAccent?: boolean }[] = [
   { points: "160,339.5 158.5,339 158.5,307 161,304.5 250,253 251.5,254.5 251.5,285.5" },
 ];
 
+// Clockwise perimeter loop starting directly below the resting orange square (index 8 -> 10)
+const MG_PERIMETER_LOOP = [10, 12, 11, 9, 4, 0, 3, 2, 1, 5, 8];
+
 function MarginGuardLogoMark({
   className = "w-14 h-14",
   inverted = false,
@@ -80,26 +83,40 @@ function MarginGuardLogoMark({
   inverted?: boolean;
   tracing?: boolean;
 }) {
+  const [loopStep, setLoopStep] = useState(0);
+
+  useEffect(() => {
+    if (!tracing) {
+      setLoopStep(0);
+      return;
+    }
+    setLoopStep(0);
+    const timer = window.setInterval(() => {
+      setLoopStep((prev) => (prev + 1) % MG_PERIMETER_LOOP.length);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [tracing]);
+
   const baseFill = inverted ? "#F4F2EC" : "#111111";
+  const activeOrangeIdx = tracing ? MG_PERIMETER_LOOP[loopStep] : -1;
+
   return (
     <svg
       viewBox="-14 -14 332 368"
       aria-hidden="true"
-      className={`overflow-visible select-none ${tracing ? "is-holding" : ""} ${className}`}
+      className={`overflow-visible select-none ${className}`}
     >
-      <g className="logo-trace">
-        {MG_LOGO_PIECES.map((piece, idx) => (
-          <polygon key={`trace-${idx}`} points={piece.points} pathLength={100} />
-        ))}
-      </g>
       <g>
-        {MG_LOGO_PIECES.map((piece, idx) => (
-          <polygon
-            key={`fill-${idx}`}
-            points={piece.points}
-            fill={piece.isAccent ? "#FF4D00" : baseFill}
-          />
-        ))}
+        {MG_LOGO_PIECES.map((piece, idx) => {
+          const fill = tracing
+            ? idx === activeOrangeIdx
+              ? "#FF4D00"
+              : "#FFFFFF"
+            : piece.isAccent
+            ? "#FF4D00"
+            : baseFill;
+          return <polygon key={`piece-${idx}`} points={piece.points} fill={fill} />;
+        })}
       </g>
     </svg>
   );
@@ -1403,7 +1420,7 @@ export default function MarginGuardaV3() {
                       onContextMenu={(e) => e.preventDefault()}
                       className={`relative z-10 w-32 h-32 rounded-2xl flex items-center justify-center touch-none transition-all duration-150 ease-out border-2 ${
                         isListening
-                          ? "scale-95 bg-white border-[#FF4D00] shadow-[0_0_0_6px_rgba(255,77,0,0.25)]"
+                          ? "scale-95 bg-[#111111] border-[#FF4D00] shadow-[0_0_0_6px_rgba(255,77,0,0.25)]"
                           : "scale-100 bg-white border-[#111111] shadow-[6px_6px_0px_#111111] hover:shadow-[8px_8px_0px_#FF4D00] active:translate-y-0.5"
                       }`}
                     >
