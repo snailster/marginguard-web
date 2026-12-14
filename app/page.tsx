@@ -27,6 +27,9 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
+  Banknote,
+  Wallet,
+  ShieldCheck,
 } from "lucide-react";
 import {
   getTranslations,
@@ -187,8 +190,16 @@ export default function MarginGuardaV3() {
   const [cashAppTag, setCashAppTag] = useState<string>("");
   const [isConnectingStripe, setIsConnectingStripe] = useState<boolean>(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [payScope, setPayScope] = useState<"labor" | "full">("labor");
+  const [selectedOnsiteMethod, setSelectedOnsiteMethod] = useState<string>("Zelle");
+  const [isGeneratingStripeLink, setIsGeneratingStripeLink] = useState<boolean>(false);
+  const [onsitePaidInfo, setOnsitePaidInfo] = useState<{
+    method: string;
+    amount: number;
+    paidAt: string;
+  } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [orders, setOrders] = useState<ChangeOrderRecord[]>([]);
@@ -306,11 +317,11 @@ export default function MarginGuardaV3() {
     } catch {}
   };
 
-  const handleMarkOrderPaid = async (targetOrderId: string) => {
+  const handleMarkOrderPaid = async (targetOrderId: string, method: string = "manual") => {
     setOrders((prev) => {
       const updated = prev.map((o) =>
         o.order_id === targetOrderId
-          ? { ...o, status: "paid" as const, paid_method: "manual", paid_at: new Date().toISOString() }
+          ? { ...o, status: "paid" as const, paid_method: method, paid_at: new Date().toISOString() }
           : o
       );
       try {
@@ -323,7 +334,7 @@ export default function MarginGuardaV3() {
       await fetch("/api/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ order_id: targetOrderId, status: "paid", paid_method: "manual" }),
+        body: JSON.stringify({ order_id: targetOrderId, status: "paid", paid_method: method }),
       });
     } catch {}
   };
@@ -620,8 +631,13 @@ export default function MarginGuardaV3() {
     return { doc, base64 };
   };
 
+  const hasValidClientEmail = clientEmails.some((e) =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())
+  );
+  const canApprove = hasSignature && hasValidClientEmail;
+
   const handleApproveAndSign = async () => {
-    if (!hasSignature || isSubmitting) return;
+    if (!canApprove || isSubmitting) return;
     setIsSubmitting(true);
     const newOrderId = `MG-${Math.floor(100000 + Math.random() * 900000)}`;
     const sigUrl = canvasRef.current?.toDataURL("image/png") || null;
@@ -709,7 +725,13 @@ export default function MarginGuardaV3() {
         else setEmailStatus("error");
       } else { setEmailStatus("skipped"); }
     } catch { setEmailStatus("error"); }
-    finally { setIsSubmitting(false); setIsConfirmed(true); }
+    finally {
+      setIsSubmitting(false);
+      setPayScope(hours > 0 && materialsCost > 0 ? "labor" : "full");
+      setOnsitePaidInfo(null);
+      setIsConfirmed(true);
+      setStep(5);
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -721,14 +743,85 @@ export default function MarginGuardaV3() {
   const handleReset = () => {
     setStep(1); setIsConfirmed(false); setScope(""); setInterimText(""); setPhotoDataUrl(null);
     setHours(2); setMaterialsCost(150); setClientName(""); setClientEmails([""]);
-    setHasSignature(false); setSignatureDataUrl(null); setEmailStatus(null); setPaymentUrl(null); setOrderId("");
+    setHasSignature(false); setSignatureDataUrl(null); setEmailStatus(null); setPaymentUrl(null);
+    setOrderId(""); setOnsitePaidInfo(null); setPayScope("labor");
+  };
+
+  const effectivePayScope: "labor" | "full" =
+    hours > 0 && materialsCost > 0 ? payScope : "full";
+  const laborTaxAmount = laborTotal * (taxPct / 100);
+  const laborTotalWithTax = laborTotal + laborTaxAmount;
+  const activePaySubtotal = effectivePayScope === "labor" ? laborTotal : clientSubtotal;
+  const activePayTax = effectivePayScope === "labor" ? laborTaxAmount : taxAmount;
+  const amountDueOnsite = effectivePayScope === "labor" ? laborTotalWithTax : finalTotal;
+  const remainingMaterialsBalance = Math.max(0, finalTotal - amountDueOnsite);
+
+  const handleOpenStripeCheckout = async () => {
+    if (isGeneratingStripeLink) return;
+    if (effectivePayScope === "full" && paymentUrl) {
+      window.open(paymentUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setIsGeneratingStripeLink(true);
+    try {
+      const validClientEmails = clientEmails.map((e) => e.trim()).filter((e) => e.length > 0);
+      const res = await fetch("/api/create-payment-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId,
+          companyName: companyName.trim(),
+          scope:
+            effectivePayScope === "labor"
+              ? `Onsite Labor (${hours} hrs) - ${scope}`
+              : scope,
+          total: amountDueOnsite,
+          clientEmail: validClientEmails[0] || "",
+          connectedAccountId: stripeAccountId || undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.paymentUrl) {
+          if (effectivePayScope === "full") setPaymentUrl(data.paymentUrl);
+          window.open(data.paymentUrl, "_blank", "noopener,noreferrer");
+          return;
+        }
+      }
+      setShowSettings(true);
+    } catch {
+      setShowSettings(true);
+    } finally {
+      setIsGeneratingStripeLink(false);
+    }
+  };
+
+  const handleConfirmOnsitePayment = async () => {
+    if (!orderId || onsitePaidInfo) return;
+    const timestamp = new Date().toLocaleTimeString(lang === "ES" ? "es-US" : "en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    setOnsitePaidInfo({
+      method: selectedOnsiteMethod,
+      amount: amountDueOnsite,
+      paidAt: timestamp,
+    });
+    await handleMarkOrderPaid(orderId, selectedOnsiteMethod.toLowerCase());
   };
 
   const displayedScope = interimText ? (scope ? `${scope.trim()} ${interimText}` : interimText) : scope;
   const cleanVenmo = venmoHandle.trim().replace(/^@/, "");
-  const venmoPayUrl = cleanVenmo ? `https://venmo.com/${encodeURIComponent(cleanVenmo)}?txn=pay&amount=${finalTotal.toFixed(2)}&note=${encodeURIComponent(`Change Order #${orderId}`)}` : null;
+  const venmoNote = effectivePayScope === "labor"
+    ? `Change Order #${orderId} (Onsite Labor)`
+    : `Change Order #${orderId}`;
+  const venmoPayUrl = cleanVenmo
+    ? `https://venmo.com/${encodeURIComponent(cleanVenmo)}?txn=pay&amount=${amountDueOnsite.toFixed(2)}&note=${encodeURIComponent(venmoNote)}`
+    : null;
   const cleanCashApp = cashAppTag.trim().replace(/^\$/, "");
-  const cashAppPayUrl = cleanCashApp ? `https://cash.app/$${encodeURIComponent(cleanCashApp)}/${finalTotal.toFixed(2)}` : null;
+  const cashAppPayUrl = cleanCashApp
+    ? `https://cash.app/$${encodeURIComponent(cleanCashApp)}/${amountDueOnsite.toFixed(2)}`
+    : null;
 
   const totalProtectedAmount = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
   const unpaidBalanceAmount = orders
@@ -813,16 +906,14 @@ export default function MarginGuardaV3() {
             </div>
           </div>
 
-          {!isConfirmed && (
-            <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-full shadow-md shrink-0">
-              <span className="text-[11px] font-bold text-zinc-800 uppercase tracking-wide whitespace-nowrap">{t.stepIndicator.replace("{step}", String(step))}</span>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4].map((dot) => (
-                  <div key={dot} className={`h-2 rounded-full transition-all duration-200 ${dot === step ? "w-4 bg-amber-500" : dot < step ? "w-2 bg-zinc-900" : "w-2 bg-zinc-300"}`} />
-                ))}
-              </div>
+          <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-full shadow-md shrink-0">
+            <span className="text-[11px] font-bold text-zinc-800 uppercase tracking-wide whitespace-nowrap">{t.stepIndicator.replace("{step}", String(step))}</span>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((dot) => (
+                <div key={dot} className={`h-2 rounded-full transition-all duration-200 ${dot === step ? "w-4 bg-amber-500" : dot < step ? "w-2 bg-zinc-900" : "w-2 bg-zinc-300"}`} />
+              ))}
             </div>
-          )}
+          </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
@@ -846,11 +937,9 @@ export default function MarginGuardaV3() {
                 </span>
               )}
             </button>
-            {!isConfirmed && (
-              <button type="button" onClick={() => setShowSettings(true)} aria-label={t.pricingDefaultsAria} className="w-9 h-9 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-sm hover:bg-zinc-100 active:scale-95 transition">
-                <Settings className="w-4 h-4" />
-              </button>
-            )}
+            <button type="button" onClick={() => setShowSettings(true)} aria-label={t.pricingDefaultsAria} className="w-9 h-9 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-sm hover:bg-zinc-100 active:scale-95 transition">
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
@@ -881,53 +970,244 @@ export default function MarginGuardaV3() {
 
       <main className="relative z-10 flex-1 max-w-lg w-full mx-auto px-4 pt-5 pb-28">
         {isConfirmed ? (
-          <div className="bg-white text-zinc-900 rounded-3xl p-6 shadow-2xl border border-white/20 text-center space-y-5">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center"><Check className="w-9 h-9 stroke-[2.5]" /></div>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-amber-600 block mb-1">{companyName}</span>
-              <h1 className="text-2xl font-bold text-zinc-900">{t.confirmedTitle}</h1>
-              <p className="text-zinc-500 text-sm mt-1">{t.confirmedSub} - {t.refLabel} #{orderId}</p>
-            </div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-100 text-zinc-700">
-              <Mail className="w-3.5 h-3.5" />{emailStatus === "sent" ? t.emailSentBadge : t.emailSkippedBadge}
-            </div>
-            <div className="bg-zinc-50 rounded-2xl p-4 text-left border border-zinc-200 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-zinc-500">{t.totalLabel}</span>
-                <span className="font-bold text-lg tabular-nums">${finalTotal.toFixed(2)}</span>
+          <div className="space-y-4">
+            {/* Approved & Locked Confirmation Strip */}
+            <div className="bg-white/10 border border-white/15 backdrop-blur-md rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-sm text-white truncate">{t.confirmedTitle}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-extrabold">#{orderId}</span>
+                  </div>
+                  <p className="text-xs text-slate-300 truncate">
+                    {emailStatus === "sent" ? t.emailSentBadge : t.confirmedSub}
+                    {clientName ? ` • ${clientName}` : ""}
+                  </p>
+                </div>
               </div>
-              <p className="text-sm text-zinc-700 line-clamp-3">{scope}</p>
-              <p className="text-xs text-zinc-400 pt-1">{t.preparedByLabel}: {userName}{clientName ? ` \u2022 ${lang === "ES" ? "Cliente" : "Client"}: ${clientName}` : ""}</p>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                aria-label={t.downloadPdfBtn}
+                className="h-10 px-3 rounded-xl bg-white text-zinc-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-sm hover:bg-zinc-100 active:scale-95 transition shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                PDF
+              </button>
             </div>
 
-            {(paymentUrl || venmoPayUrl || cashAppPayUrl) && (
-              <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-2.5">
-                {paymentUrl && (
-                  <a href={paymentUrl} target="_blank" rel="noopener noreferrer" className="w-full h-14 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition">
-                    <CreditCard className="w-5 h-5" />{t.payOnlineBtn}<ExternalLink className="w-4 h-4" />
-                  </a>
+            {/* Final Page: Onsite Payment Card */}
+            <div className="bg-white text-zinc-900 rounded-3xl p-6 shadow-2xl border border-white/20 space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-600 block">{companyName}</span>
+                  <h1 className="text-2xl font-bold tracking-tight text-zinc-900 mt-0.5">{t.onsitePayTitle}</h1>
+                  <p className="text-xs text-zinc-500 mt-0.5">{t.onsitePaySub}</p>
+                </div>
+                {onsitePaidInfo && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {t.paidOnsiteBadge}
+                  </span>
                 )}
-                {(venmoPayUrl || cashAppPayUrl) && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {venmoPayUrl && (
-                      <a href={venmoPayUrl} target="_blank" rel="noopener noreferrer" className="h-11 rounded-xl bg-[#008CFF] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm">
-                        Venmo (@{cleanVenmo})<ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                    {cashAppPayUrl && (
-                      <a href={cashAppPayUrl} target="_blank" rel="noopener noreferrer" className="h-11 rounded-xl bg-[#00D632] text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm">
-                        Cash App (${cleanCashApp})<ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+              </div>
+
+              {/* Labor Only vs Full Order Switcher (when materials are included) */}
+              {hours > 0 && materialsCost > 0 && !onsitePaidInfo && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-100 border border-zinc-200">
+                  <button
+                    type="button"
+                    onClick={() => setPayScope("labor")}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition flex flex-col items-center ${
+                      effectivePayScope === "labor"
+                        ? "bg-zinc-950 text-white shadow-sm"
+                        : "text-zinc-600 hover:text-zinc-900"
+                    }`}
+                  >
+                    <span>{t.payScopeLaborBtn}</span>
+                    <span className={`text-[11px] tabular-nums mt-0.5 ${effectivePayScope === "labor" ? "text-amber-400" : "text-zinc-500"}`}>
+                      ${laborTotalWithTax.toFixed(2)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayScope("full")}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition flex flex-col items-center ${
+                      effectivePayScope === "full"
+                        ? "bg-zinc-950 text-white shadow-sm"
+                        : "text-zinc-600 hover:text-zinc-900"
+                    }`}
+                  >
+                    <span>{t.payScopeFullBtn}</span>
+                    <span className={`text-[11px] tabular-nums mt-0.5 ${effectivePayScope === "full" ? "text-amber-400" : "text-zinc-500"}`}>
+                      ${finalTotal.toFixed(2)}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Amount Due Breakdown */}
+              <div className="bg-zinc-950 text-white rounded-2xl p-5 space-y-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                    {effectivePayScope === "labor" ? t.laborBreakdownLabel : t.totalLabel}
+                  </span>
+                  <span className="text-4xl font-extrabold tabular-nums text-amber-400">
+                    ${amountDueOnsite.toFixed(2)}
+                  </span>
+                </div>
+                <div className="border-t border-white/10 pt-2.5 space-y-1.5 text-xs text-zinc-300">
+                  <div className="flex justify-between">
+                    <span>{t.laborBreakdownLabel} ({hours} {t.hoursUnit} × ${hourlyRate}/hr)</span>
+                    <span className="tabular-nums font-semibold text-white">${laborTotal.toFixed(2)}</span>
+                  </div>
+                  {effectivePayScope === "full" && materialsCost > 0 && (
+                    <div className="flex justify-between">
+                      <span>{t.materialsBreakdownLabel}</span>
+                      <span className="tabular-nums font-semibold text-white">${markedUpMaterials.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>{t.taxLabel} ({taxPct}%)</span>
+                    <span className="tabular-nums font-semibold text-white">${activePayTax.toFixed(2)}</span>
+                  </div>
+                </div>
+                {effectivePayScope === "labor" && remainingMaterialsBalance > 0 && (
+                  <p className="text-[11px] text-amber-300/90 pt-1">
+                    {t.remainingMaterialsNote.replace("{amount}", remainingMaterialsBalance.toFixed(2))}
+                  </p>
+                )}
+              </div>
+
+              {onsitePaidInfo ? (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-2">
+                  <div className="w-12 h-12 rounded-full bg-emerald-500 text-white mx-auto flex items-center justify-center shadow-sm">
+                    <Check className="w-7 h-7 stroke-[2.5]" />
+                  </div>
+                  <h2 className="text-lg font-extrabold text-emerald-950">{t.paidOnsiteBadge}</h2>
+                  <p className="text-xs font-semibold text-emerald-800">
+                    ${onsitePaidInfo.amount.toFixed(2)} • {t.paidViaLabel} {onsitePaidInfo.method} ({onsitePaidInfo.paidAt})
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Instant Digital Checkout (Stripe / Venmo / Cash App) */}
+                  <div className="space-y-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">
+                      {t.instantDigitalPayLabel}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isGeneratingStripeLink}
+                      onClick={handleOpenStripeCheckout}
+                      className="w-full h-14 rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition"
+                    >
+                      {isGeneratingStripeLink ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <CreditCard className="w-5 h-5" />
+                      )}
+                      {t.payOnlineBtn} (${amountDueOnsite.toFixed(2)})
+                      <ExternalLink className="w-4 h-4" />
+                    </button>
+
+                    {(venmoPayUrl || cashAppPayUrl) ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        {venmoPayUrl && (
+                          <a
+                            href={venmoPayUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-12 rounded-xl bg-[#008CFF] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+                          >
+                            Venmo (@{cleanVenmo})
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        {cashAppPayUrl && (
+                          <a
+                            href={cashAppPayUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-12 rounded-xl bg-[#00D632] text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+                          >
+                            Cash App (${cleanCashApp})
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowSettings(true)}
+                        className="w-full py-2 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 underline"
+                      >
+                        {t.setupPayoutsHint}
+                      </button>
                     )}
                   </div>
-                )}
-                <p className="text-[11px] text-zinc-500">{t.payMethodsNote}</p>
-              </div>
-            )}
 
-            <div className="space-y-3 pt-1">
-              <button type="button" onClick={handleDownloadPdf} className="w-full h-14 rounded-2xl bg-gradient-to-r from-zinc-950 to-zinc-800 text-white font-semibold text-base flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition"><Download className="w-5 h-5" />{t.downloadPdfBtn}</button>
-              <button type="button" onClick={handleReset} className="w-full h-13 rounded-2xl bg-zinc-100 text-zinc-900 font-semibold text-base flex items-center justify-center gap-2 active:scale-[0.99] transition"><RotateCcw className="w-4 h-4" />{t.newVariationBtn}</button>
+                  {/* Direct Onsite Payment Confirmation (Zelle / Check / Cash / Card Reader) */}
+                  <div className="border-t border-zinc-200 pt-4 space-y-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-amber-600" />
+                      {t.recordOnsiteMethodLabel}
+                    </span>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { id: "Zelle", label: t.methodZelle },
+                        { id: "Card Reader", label: t.methodCardReader },
+                        { id: "Check", label: t.methodCheck },
+                        { id: "Cash", label: t.methodCash },
+                      ].map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setSelectedOnsiteMethod(m.id)}
+                          className={`h-10 px-2 rounded-xl text-xs font-bold border transition ${
+                            selectedOnsiteMethod === m.id
+                              ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
+                              : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleConfirmOnsitePayment}
+                      className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition"
+                    >
+                      <Banknote className="w-4 h-4 text-emerald-400" />
+                      {t.confirmOnsitePaidBtn} (${amountDueOnsite.toFixed(2)})
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* Bottom Actions */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="h-12 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                >
+                  <Download className="w-4 h-4" />
+                  {t.downloadPdfBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="h-12 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  {t.newVariationBtn}
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -1053,13 +1333,29 @@ export default function MarginGuardaV3() {
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">{t.emailLabel}</label>
+                        <div className="flex items-center gap-1.5">
+                          <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 block">{t.emailLabel} <span className="text-red-500">*</span></label>
+                          {!hasValidClientEmail && (
+                            <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold uppercase tracking-wide">{t.emailRequiredTag}</span>
+                          )}
+                        </div>
                         <button type="button" onClick={() => setClientEmails((prev) => [...prev, ""])} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold hover:bg-amber-200 transition"><Plus className="w-3.5 h-3.5" />{t.addEmailBtn}</button>
                       </div>
                       <div className="space-y-2">
                         {clientEmails.map((emailVal, idx) => (
                           <div key={idx} className="flex items-center gap-2">
-                            <input type="email" value={emailVal} onChange={(e) => { const next = [...clientEmails]; next[idx] = e.target.value; setClientEmails(next); }} placeholder={idx === 0 ? t.emailPlaceholder : t.additionalEmailPlaceholder} className="flex-1 h-12 px-3.5 rounded-xl bg-white text-zinc-900 border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                            <input
+                              type="email"
+                              required={idx === 0}
+                              value={emailVal}
+                              onChange={(e) => { const next = [...clientEmails]; next[idx] = e.target.value; setClientEmails(next); }}
+                              placeholder={idx === 0 ? t.emailPlaceholder : t.additionalEmailPlaceholder}
+                              className={`flex-1 h-12 px-3.5 rounded-xl bg-white text-zinc-900 border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${
+                                idx === 0 && hasSignature && !hasValidClientEmail
+                                  ? "border-amber-500 ring-2 ring-amber-500/20"
+                                  : "border-zinc-300"
+                              }`}
+                            />
                             {clientEmails.length > 1 && (<button type="button" aria-label="Remove email" onClick={() => setClientEmails((prev) => prev.filter((_, i) => i !== idx))} className="w-11 h-12 rounded-xl bg-zinc-100 text-zinc-600 hover:bg-red-50 hover:text-red-600 flex items-center justify-center shrink-0 transition"><X className="w-4 h-4" /></button>)}
                           </div>
                         ))}
@@ -1090,7 +1386,7 @@ export default function MarginGuardaV3() {
                 {step === 1 && t.nextStep1Btn}{step === 2 && (photoDataUrl ? t.nextStep2PhotoBtn : t.nextStep2SkipBtn)}{step === 3 && t.nextStep3Btn}<ChevronRight className="w-5 h-5" />
               </button>
             ) : (
-              <button type="button" disabled={!hasSignature || isSubmitting} onClick={handleApproveAndSign} className={`flex-1 h-14 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.99] ${hasSignature ? "bg-gradient-to-r from-emerald-400 to-emerald-500 text-zinc-950 hover:from-emerald-300 hover:to-emerald-400" : "bg-white/10 text-slate-500 cursor-not-allowed"}`}>
+              <button type="button" disabled={!canApprove || isSubmitting} onClick={handleApproveAndSign} className={`flex-1 h-14 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.99] ${canApprove ? "bg-gradient-to-r from-emerald-400 to-emerald-500 text-zinc-950 hover:from-emerald-300 hover:to-emerald-400" : "bg-white/10 text-slate-500 cursor-not-allowed"}`}>
                 <Check className="w-5 h-5" />{isSubmitting ? t.approvingBtn : t.approveBtn}
               </button>
             )}
