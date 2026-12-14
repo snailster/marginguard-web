@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Camera,
   Image as ImageIcon,
@@ -23,6 +23,10 @@ import {
   Plus,
   CreditCard,
   ExternalLink,
+  ClipboardList,
+  CheckCircle2,
+  Clock,
+  Cloud,
 } from "lucide-react";
 import {
   getTranslations,
@@ -30,8 +34,10 @@ import {
   SpanishDialect,
   SPANISH_DIALECTS,
 } from "../lib/translations";
+import type { ChangeOrderRecord } from "../lib/supabase";
 
 const PROFILE_STORAGE_KEY = "marginguard_contractor_profile_v1";
+const ORDERS_STORAGE_KEY = "marginguard_orders_ledger_v1";
 
 interface ContractorProfile {
   companyName: string;
@@ -77,6 +83,10 @@ export default function MarginGuardV2() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [orders, setOrders] = useState<ChangeOrderRecord[]>([]);
+  const [ledgerSource, setLedgerSource] = useState<"supabase" | "local">("local");
+  const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [lang, setLang] = useState<Language>("EN");
   const [dialect, setDialect] = useState<SpanishDialect>("es-MX");
   const [isTranslating, setIsTranslating] = useState(false);
@@ -107,6 +117,40 @@ export default function MarginGuardV2() {
   const [emailStatus, setEmailStatus] = useState<"sent" | "skipped" | "error" | null>(null);
   const [orderId, setOrderId] = useState<string>("");
 
+  const fetchOrdersLedger = useCallback(async (company: string) => {
+    if (!company.trim()) return;
+    setIsLoadingOrders(true);
+    let localOrders: ChangeOrderRecord[] = [];
+    try {
+      const rawLocal = localStorage.getItem(ORDERS_STORAGE_KEY);
+      if (rawLocal) {
+        localOrders = (JSON.parse(rawLocal) as ChangeOrderRecord[]).filter(
+          (o) => o.company_name?.toLowerCase() === company.trim().toLowerCase()
+        );
+      }
+    } catch {}
+
+    try {
+      const res = await fetch(`/api/orders?company=${encodeURIComponent(company.trim())}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.source === "supabase" && Array.isArray(data.orders)) {
+          setOrders(data.orders);
+          setLedgerSource("supabase");
+          try {
+            localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(data.orders));
+          } catch {}
+          setIsLoadingOrders(false);
+          return;
+        }
+      }
+    } catch {}
+
+    setOrders(localOrders);
+    setLedgerSource("local");
+    setIsLoadingOrders(false);
+  }, []);
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
@@ -123,7 +167,10 @@ export default function MarginGuardV2() {
         if (loaded.stripeAccountId) setStripeAccountId(loaded.stripeAccountId);
         if (loaded.venmoHandle) setVenmoHandle(loaded.venmoHandle);
         if (loaded.cashAppTag) setCashAppTag(loaded.cashAppTag);
-        if (loaded.companyName?.trim() && loaded.userName?.trim()) setIsLoggedIn(true);
+        if (loaded.companyName?.trim() && loaded.userName?.trim()) {
+          setIsLoggedIn(true);
+          fetchOrdersLedger(loaded.companyName);
+        }
       }
       const params = new URLSearchParams(window.location.search);
       const returnedAcct = params.get("stripe_connected");
@@ -133,7 +180,7 @@ export default function MarginGuardV2() {
         window.history.replaceState({}, "", window.location.pathname);
       }
     } catch {} finally { setIsHydrated(true); }
-  }, []);
+  }, [fetchOrdersLedger]);
 
   const persistProfile = (overrides?: Partial<ContractorProfile>) => {
     try {
@@ -149,6 +196,28 @@ export default function MarginGuardV2() {
         venmoHandle: overrides?.venmoHandle ?? venmoHandle,
         cashAppTag: overrides?.cashAppTag ?? cashAppTag,
       }));
+    } catch {}
+  };
+
+  const handleMarkOrderPaid = async (targetOrderId: string) => {
+    setOrders((prev) => {
+      const updated = prev.map((o) =>
+        o.order_id === targetOrderId
+          ? { ...o, status: "paid" as const, paid_method: "manual", paid_at: new Date().toISOString() }
+          : o
+      );
+      try {
+        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: targetOrderId, status: "paid", paid_method: "manual" }),
+      });
     } catch {}
   };
 
@@ -250,9 +319,10 @@ export default function MarginGuardV2() {
     setUserName(userName.trim());
     setContractorEmail(contractorEmail.trim());
     setIsLoggedIn(true);
+    fetchOrdersLedger(companyName.trim());
   };
 
-  const handleSignOut = () => { setShowSettings(false); setIsLoggedIn(false); };
+  const handleSignOut = () => { setShowSettings(false); setShowHistory(false); setIsLoggedIn(false); };
   const laborTotal = hours * hourlyRate;
   const markedUpMaterials = materialsCost * (1 + markupPct / 100);
   const clientSubtotal = laborTotal + markedUpMaterials;
@@ -469,6 +539,51 @@ export default function MarginGuardV2() {
         }
       } catch {}
 
+      const newRecord: ChangeOrderRecord = {
+        order_id: newOrderId,
+        company_name: companyName.trim(),
+        user_name: userName.trim(),
+        contractor_email: contractorEmail.trim(),
+        client_name: clientName.trim(),
+        client_emails: validClientEmails,
+        scope,
+        lang,
+        dialect,
+        hours,
+        hourly_rate: hourlyRate,
+        materials_cost: materialsCost,
+        markup_pct: markupPct,
+        tax_pct: taxPct,
+        subtotal: clientSubtotal,
+        tax: taxAmount,
+        total: finalTotal,
+        status: "unpaid",
+        payment_url: generatedPayUrl,
+        venmo_handle: venmoHandle.trim(),
+        cash_app_tag: cashAppTag.trim(),
+        created_at: new Date().toISOString(),
+      };
+
+      setOrders((prev) => {
+        const updated = [newRecord, ...prev];
+        try {
+          localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+
+      try {
+        const saveRes = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newRecord),
+        });
+        if (saveRes.ok) {
+          const saveData = await saveRes.json();
+          if (saveData.source === "supabase") setLedgerSource("supabase");
+        }
+      } catch {}
+
       if (validClientEmails.length > 0 || contractorEmail.trim()) {
         const res = await fetch("/api/send-variation", {
           method: "POST",
@@ -507,6 +622,11 @@ export default function MarginGuardV2() {
   const venmoPayUrl = cleanVenmo ? `https://venmo.com/${encodeURIComponent(cleanVenmo)}?txn=pay&amount=${finalTotal.toFixed(2)}&note=${encodeURIComponent(`Change Order #${orderId}`)}` : null;
   const cleanCashApp = cashAppTag.trim().replace(/^\$/, "");
   const cashAppPayUrl = cleanCashApp ? `https://cash.app/$${encodeURIComponent(cleanCashApp)}/${finalTotal.toFixed(2)}` : null;
+
+  const totalProtectedAmount = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+  const unpaidBalanceAmount = orders
+    .filter((o) => o.status !== "paid")
+    .reduce((acc, o) => acc + Number(o.total || 0), 0);
 
   if (!isHydrated) return <div className="min-h-screen bg-black" />;
 
@@ -599,9 +719,25 @@ export default function MarginGuardV2() {
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
               {(["EN", "ES"] as Language[]).map((code) => (
-                <button key={code} type="button" disabled={isTranslating} onClick={() => handleLanguageSwitch(code)} className={`px-2.5 py-1 rounded-full text-xs font-bold transition ${lang === code ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-300 hover:text-white"}`}>{code}</button>
+                <button key={code} type="button" disabled={isTranslating} onClick={() => handleLanguageSwitch(code)} className={`px-2 py-1 rounded-full text-xs font-bold transition ${lang === code ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-300 hover:text-white"}`}>{code}</button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                fetchOrdersLedger(companyName);
+                setShowHistory(true);
+              }}
+              aria-label={t.historyAria}
+              className="relative w-9 h-9 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 active:scale-95 transition"
+            >
+              <ClipboardList className="w-4 h-4" />
+              {orders.length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold flex items-center justify-center">
+                  {orders.length}
+                </span>
+              )}
+            </button>
             {!isConfirmed && (
               <button type="button" onClick={() => setShowSettings(true)} aria-label={t.pricingDefaultsAria} className="w-9 h-9 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-sm hover:bg-zinc-100 active:scale-95 transition">
                 <Settings className="w-4 h-4" />
@@ -837,6 +973,90 @@ export default function MarginGuardV2() {
                 <Check className="w-5 h-5" />{isSubmitting ? t.approvingBtn : t.approveBtn}
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {showHistory && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center overflow-y-auto">
+          <div className="bg-white text-zinc-900 w-full max-w-lg rounded-t-3xl p-6 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between shrink-0">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-bold text-zinc-900">{t.historyTitle}</h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 text-[10px] font-bold">
+                    <Cloud className="w-3 h-3 text-emerald-600" />
+                    {ledgerSource === "supabase" ? t.cloudSyncedBadge : t.localCacheBadge}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-500">{t.historySub}</p>
+              </div>
+              <button type="button" onClick={() => setShowHistory(false)} className="w-9 h-9 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 shrink-0">
+              <div className="bg-zinc-950 text-white rounded-2xl p-3.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">{t.totalProtectedLabel}</span>
+                <span className="text-xl font-extrabold text-amber-400 tabular-nums">${totalProtectedAmount.toFixed(2)}</span>
+              </div>
+              <div className="bg-zinc-100 text-zinc-900 rounded-2xl p-3.5 border border-zinc-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">{t.unpaidBalanceLabel}</span>
+                <span className="text-xl font-extrabold text-zinc-900 tabular-nums">${unpaidBalanceAmount.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              {isLoadingOrders ? (
+                <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 text-amber-500 animate-spin" /></div>
+              ) : orders.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5 bg-zinc-50 rounded-2xl border border-zinc-200 p-4">
+                  <p className="font-bold text-sm text-zinc-800">{t.historyEmptyTitle}</p>
+                  <p className="text-xs text-zinc-500">{t.historyEmptySub}</p>
+                </div>
+              ) : (
+                orders.map((ord) => {
+                  const isPaid = ord.status === "paid";
+                  const formattedDate = ord.created_at
+                    ? new Date(ord.created_at).toLocaleDateString(lang === "ES" ? "es-US" : "en-US", { month: "short", day: "numeric" })
+                    : "";
+                  return (
+                    <div key={ord.order_id} className="bg-zinc-50 border border-zinc-200 rounded-2xl p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-extrabold text-zinc-900">#{ord.order_id}</span>
+                          {formattedDate && <span className="text-[11px] text-zinc-400">{formattedDate}</span>}
+                          {ord.client_name && <span className="text-[11px] font-semibold text-zinc-600 truncate max-w-[110px]">• {ord.client_name}</span>}
+                        </div>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${isPaid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
+                          {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          {isPaid ? t.statusPaid : t.statusUnpaid}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-700 line-clamp-2">{ord.scope}</p>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-base font-extrabold text-zinc-900 tabular-nums">${Number(ord.total || 0).toFixed(2)}</span>
+                        <div className="flex items-center gap-2">
+                          {ord.payment_url && !isPaid && (
+                            <a href={ord.payment_url} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-[11px] font-bold inline-flex items-center gap-1">
+                              {t.reopenPayLinkBtn}<ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {!isPaid && (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkOrderPaid(ord.order_id)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition"
+                            >
+                              {t.markPaidBtn}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}

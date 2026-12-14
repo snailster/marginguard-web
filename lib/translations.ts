@@ -26,6 +26,7 @@ export const SPANISH_DIALECTS: DialectOption[] = [
 const EN = {
   stepIndicator: "Step {step} of 4",
   pricingDefaultsAria: "Pricing & Payout Settings",
+  historyAria: "Change Order Ledger",
   loginBadge: "Field Change-Order Protection",
   loginTitle: "Sign In to MarginGuard",
   loginSub: "Set up your contractor profile once to brand every change order and PDF.",
@@ -125,6 +126,18 @@ const EN = {
   cashAppTagLabel: "Cash App $Cashtag",
   cashAppTagPlaceholder: "$YourBusiness",
   saveDefaultsBtn: "Save Settings",
+  historyTitle: "Change Order Ledger",
+  historySub: "Protected extra work & payment status",
+  cloudSyncedBadge: "Supabase Cloud Synced",
+  localCacheBadge: "Device Cache",
+  totalProtectedLabel: "Total Protected",
+  unpaidBalanceLabel: "Unpaid Balance",
+  statusPaid: "Paid",
+  statusUnpaid: "Unpaid",
+  markPaidBtn: "Mark Paid",
+  reopenPayLinkBtn: "Pay Link",
+  historyEmptyTitle: "No locked orders yet",
+  historyEmptySub: "Approved change orders automatically appear here with live payment tracking.",
 };
 
 export type Translations = typeof EN;
@@ -132,6 +145,7 @@ export type Translations = typeof EN;
 const ES_BASE: Translations = {
   stepIndicator: "Paso {step} de 4",
   pricingDefaultsAria: "Configuración de precios y pagos",
+  historyAria: "Historial de Órdenes de Cambio",
   loginBadge: "Protección de Órdenes de Cambio",
   loginTitle: "Entrar a MarginGuard",
   loginSub: "Configura tu perfil una vez para personalizar cada orden de cambio y PDF.",
@@ -231,6 +245,18 @@ const ES_BASE: Translations = {
   cashAppTagLabel: "$Cashtag de Cash App",
   cashAppTagPlaceholder: "$TuEmpresa",
   saveDefaultsBtn: "Guardar Ajustes",
+  historyTitle: "Historial de Órdenes",
+  historySub: "Trabajos extra aprobados y estado de cobro",
+  cloudSyncedBadge: "Sincronizado en Supabase",
+  localCacheBadge: "Caché Local",
+  totalProtectedLabel: "Total Protegido",
+  unpaidBalanceLabel: "Por Cobrar",
+  statusPaid: "Pagado",
+  statusUnpaid: "Pendiente",
+  markPaidBtn: "Marcar Pagado",
+  reopenPayLinkBtn: "Link de Pago",
+  historyEmptyTitle: "Aún no hay órdenes guardadas",
+  historyEmptySub: "Las órdenes aprobadas aparecerán aquí automáticamente con control de pago.",
 };
 
 const DIALECT_OVERRIDES: Partial<Record<SpanishDialect, Partial<Translations>>> = {
