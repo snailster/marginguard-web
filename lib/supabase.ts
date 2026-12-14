@@ -28,7 +28,24 @@ export interface ChangeOrderRecord {
   created_at?: string;
 }
 
-let cachedClient: SupabaseClient | null = null;
+export interface ContractorProfileRecord {
+  email: string;
+  auth_user_id?: string | null;
+  company_name: string;
+  user_name: string;
+  avatar_url?: string | null;
+  hourly_rate?: number;
+  markup_pct?: number;
+  tax_pct?: number;
+  stripe_account_id?: string | null;
+  venmo_handle?: string | null;
+  cash_app_tag?: string | null;
+  plan?: "free" | "pro";
+  updated_at?: string;
+}
+
+let cachedServerClient: SupabaseClient | null = null;
+let cachedBrowserClient: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -41,11 +58,36 @@ export function getSupabaseClient(): SupabaseClient | null {
     return null;
   }
 
-  if (!cachedClient) {
-    cachedClient = createClient(url, key, {
+  if (!cachedServerClient) {
+    cachedServerClient = createClient(url, key, {
       auth: { persistSession: false },
     });
   }
 
-  return cachedClient;
+  return cachedServerClient;
+}
+
+export function getSupabaseBrowserClient(): SupabaseClient | null {
+  if (typeof window === "undefined") return null;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) {
+    return null;
+  }
+
+  if (!cachedBrowserClient) {
+    cachedBrowserClient = createClient(url, key, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  }
+
+  return cachedBrowserClient;
 }

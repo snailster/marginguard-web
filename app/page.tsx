@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useRef, useEffect, useCallback, useId } from "react";
 import {
@@ -37,14 +37,14 @@ import {
   SpanishDialect,
   SPANISH_DIALECTS,
 } from "../lib/translations";
-import type { ChangeOrderRecord } from "../lib/supabase";
+import { getSupabaseBrowserClient, type ChangeOrderRecord } from "../lib/supabase";
 
 const PROFILE_STORAGE_KEY = "marginguard_contractor_profile_v1";
 const ORDERS_STORAGE_KEY = "marginguard_orders_ledger_v1";
 
-const FREE_MONTHLY_LIMIT = Math.max(
-  1,
-  Number(process.env.NEXT_PUBLIC_FREE_MONTHLY_LIMIT || 3)
+const PLATFORM_FEE_PCT = Math.max(
+  0,
+  Number(process.env.NEXT_PUBLIC_STRIPE_PLATFORM_FEE_PCT || 1.5)
 );
 const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || "$29/mo";
 
@@ -82,14 +82,38 @@ const MG_LOGO_PIECES: { points: string; isAccent?: boolean }[] = [
 // Clockwise perimeter loop starting directly below the resting orange square (index 8 -> 10)
 const MG_PERIMETER_LOOP = [10, 12, 11, 9, 4, 0, 3, 2, 1, 5, 8];
 
+function getPieceExplodeOffset(points: string): { dx: number; dy: number } {
+  const coords = points
+    .trim()
+    .split(/\s+/)
+    .map((pair) => {
+      const [x, y] = pair.split(",").map(Number);
+      return { x: x || 0, y: y || 0 };
+    });
+  if (coords.length === 0) return { dx: 0, dy: 0 };
+  const cx = coords.reduce((acc, p) => acc + p.x, 0) / coords.length;
+  const cy = coords.reduce((acc, p) => acc + p.y, 0) / coords.length;
+  const vx = cx - 152;
+  const vy = cy - 170;
+  const dist = Math.hypot(vx, vy) || 1;
+  return {
+    dx: Math.round((vx / dist) * 28),
+    dy: Math.round((vy / dist) * 28),
+  };
+}
+
 function MarginGuardLogoMark({
   className = "w-14 h-14",
   inverted = false,
   tracing = false,
+  assemble = false,
+  traceSpeedMs = 100,
 }: {
   className?: string;
   inverted?: boolean;
   tracing?: boolean;
+  assemble?: boolean;
+  traceSpeedMs?: number;
 }) {
   const [loopStep, setLoopStep] = useState(0);
 
@@ -101,9 +125,9 @@ function MarginGuardLogoMark({
     setLoopStep(0);
     const timer = window.setInterval(() => {
       setLoopStep((prev) => (prev + 1) % MG_PERIMETER_LOOP.length);
-    }, 100);
+    }, traceSpeedMs);
     return () => window.clearInterval(timer);
-  }, [tracing]);
+  }, [tracing, traceSpeedMs]);
 
   const baseFill = inverted ? "#F4F2EC" : "#111111";
   const activeOrangeIdx = tracing ? MG_PERIMETER_LOOP[loopStep] : -1;
@@ -119,11 +143,31 @@ function MarginGuardLogoMark({
           const fill = tracing
             ? idx === activeOrangeIdx
               ? "#FF4D00"
+              : inverted
+              ? "#F4F2EC"
               : "#FFFFFF"
             : piece.isAccent
             ? "#FF4D00"
             : baseFill;
-          return <polygon key={`piece-${idx}`} points={piece.points} fill={fill} />;
+          const offset = assemble ? getPieceExplodeOffset(piece.points) : { dx: 0, dy: 0 };
+          return (
+            <polygon
+              key={`piece-${idx}`}
+              points={piece.points}
+              fill={fill}
+              className={assemble ? "mg-logo-piece-assemble" : undefined}
+              style={
+                assemble
+                  ? ({
+                      "--mg-dx": `${offset.dx}px`,
+                      "--mg-dy": `${offset.dy}px`,
+                      animationDelay: `${idx * 32}ms`,
+                      transition: "fill 90ms linear",
+                    } as React.CSSProperties)
+                  : { transition: "fill 90ms linear" }
+              }
+            />
+          );
         })}
       </g>
     </svg>
@@ -204,7 +248,15 @@ function DialectFlag({ code }: { code: SpanishDialect }) {
 
 export default function MarginGuardaV3() {
   const [isHydrated, setIsHydrated] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashExiting, setSplashExiting] = useState(false);
+  const [splashKey, setSplashKey] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [googleAvatarUrl, setGoogleAvatarUrl] = useState<string>("");
+  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
   const [userName, setUserName] = useState<string>("");
   const [contractorEmail, setContractorEmail] = useState<string>("");
@@ -230,6 +282,8 @@ export default function MarginGuardaV3() {
   } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [fieldView, setFieldView] = useState<"terminal" | "ledger">("terminal");
+  const [ledgerFilter, setLedgerFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [orders, setOrders] = useState<ChangeOrderRecord[]>([]);
   const [ledgerSource, setLedgerSource] = useState<"supabase" | "local">("local");
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
@@ -382,6 +436,138 @@ export default function MarginGuardaV3() {
     } catch {} finally { setIsHydrated(true); }
   }, [fetchOrdersLedger]);
 
+  const dismissSplash = useCallback(() => {
+    setSplashExiting(true);
+    window.setTimeout(() => {
+      setShowSplash(false);
+      setSplashExiting(false);
+    }, 320);
+  }, []);
+
+  const replaySplash = useCallback(() => {
+    setSplashExiting(false);
+    setSplashKey((k) => k + 1);
+    setShowSplash(true);
+  }, []);
+
+  useEffect(() => {
+    if (!showSplash) return;
+    const exitTimer = window.setTimeout(() => {
+      dismissSplash();
+    }, 1950);
+    return () => window.clearTimeout(exitTimer);
+  }, [showSplash, splashKey, dismissSplash]);
+
+  const syncGoogleUserSession = useCallback(
+    async (user: { id: string; email?: string; user_metadata?: Record<string, unknown> }) => {
+      const email = (user.email || "").trim();
+      const metaName = String(
+        user.user_metadata?.full_name || user.user_metadata?.name || ""
+      ).trim();
+      const avatar = String(user.user_metadata?.avatar_url || "").trim();
+
+      setAuthUserId(user.id);
+      if (email) setContractorEmail(email);
+      if (metaName) setUserName((prev) => prev.trim() || metaName);
+      if (avatar) setGoogleAvatarUrl(avatar);
+
+      let localSaved: Partial<ContractorProfile> = {};
+      try {
+        const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+        if (raw) localSaved = JSON.parse(raw) as Partial<ContractorProfile>;
+      } catch {}
+
+      const supabase = getSupabaseBrowserClient();
+      if (supabase && email) {
+        const { data: cloudProfile } = await supabase
+          .from("contractor_profiles")
+          .select("*")
+          .eq("email", email.toLowerCase())
+          .maybeSingle();
+
+        if (cloudProfile?.company_name) {
+          const resolvedCompany = String(cloudProfile.company_name).trim();
+          const resolvedName = String(
+            cloudProfile.user_name || metaName || localSaved.userName || ""
+          ).trim();
+          setCompanyName(resolvedCompany);
+          if (resolvedName) setUserName(resolvedName);
+          if (typeof cloudProfile.hourly_rate === "number") setHourlyRate(cloudProfile.hourly_rate);
+          if (typeof cloudProfile.markup_pct === "number") setMarkupPct(cloudProfile.markup_pct);
+          if (typeof cloudProfile.tax_pct === "number") setTaxPct(cloudProfile.tax_pct);
+          if (cloudProfile.stripe_account_id) setStripeAccountId(cloudProfile.stripe_account_id);
+          if (cloudProfile.venmo_handle) setVenmoHandle(cloudProfile.venmo_handle);
+          if (cloudProfile.cash_app_tag) setCashAppTag(cloudProfile.cash_app_tag);
+          if (cloudProfile.plan === "pro") setPlan("pro");
+
+          try {
+            localStorage.setItem(
+              PROFILE_STORAGE_KEY,
+              JSON.stringify({
+                ...localSaved,
+                companyName: resolvedCompany,
+                userName: resolvedName,
+                contractorEmail: email,
+                hourlyRate: cloudProfile.hourly_rate ?? localSaved.hourlyRate ?? 95,
+                markupPct: cloudProfile.markup_pct ?? localSaved.markupPct ?? 25,
+                taxPct: cloudProfile.tax_pct ?? localSaved.taxPct ?? 8.5,
+                stripeAccountId: cloudProfile.stripe_account_id ?? localSaved.stripeAccountId ?? "",
+                venmoHandle: cloudProfile.venmo_handle ?? localSaved.venmoHandle ?? "",
+                cashAppTag: cloudProfile.cash_app_tag ?? localSaved.cashAppTag ?? "",
+                plan: cloudProfile.plan === "pro" ? "pro" : localSaved.plan ?? "free",
+              })
+            );
+          } catch {}
+
+          setIsLoggedIn(true);
+          fetchOrdersLedger(resolvedCompany);
+          return;
+        }
+      }
+
+      if (localSaved.companyName?.trim() && (metaName || localSaved.userName?.trim())) {
+        const resolvedName = (metaName || localSaved.userName || "").trim();
+        try {
+          localStorage.setItem(
+            PROFILE_STORAGE_KEY,
+            JSON.stringify({
+              ...localSaved,
+              companyName: localSaved.companyName.trim(),
+              userName: resolvedName,
+              contractorEmail: email || localSaved.contractorEmail || "",
+            })
+          );
+        } catch {}
+        setIsLoggedIn(true);
+        fetchOrdersLedger(localSaved.companyName.trim());
+      }
+    },
+    [fetchOrdersLedger]
+  );
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        syncGoogleUserSession(data.session.user);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        syncGoogleUserSession(session.user);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [syncGoogleUserSession]);
+
   const persistProfile = (overrides?: Partial<ContractorProfile>) => {
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({
@@ -408,7 +594,52 @@ export default function MarginGuardaV3() {
     return d.getFullYear() === nowDate.getFullYear() && d.getMonth() === nowDate.getMonth();
   }).length;
   const isPro = plan === "pro";
-  const hasReachedFreeLimit = !isPro && monthlyOrdersCount >= FREE_MONTHLY_LIMIT;
+
+  const handleExportCsv = () => {
+    if (!isPro) {
+      setShowProModal(true);
+      return;
+    }
+    const headers = [
+      "Order ID",
+      "Date",
+      "Client",
+      "Scope",
+      "Hours",
+      "Hourly Rate",
+      "Materials Cost",
+      "Markup %",
+      "Subtotal",
+      "Tax",
+      "Total",
+      "Status",
+      "Paid Method",
+    ];
+    const rows = orders.map((o) => [
+      o.order_id,
+      o.created_at ? new Date(o.created_at).toISOString().slice(0, 10) : "",
+      `"${(o.client_name || "").replace(/"/g, '""')}"`,
+      `"${(o.scope || "").replace(/"/g, '""')}"`,
+      Number(o.hours || 0).toFixed(2),
+      Number(o.hourly_rate || 0).toFixed(2),
+      Number(o.materials_cost || 0).toFixed(2),
+      Number(o.markup_pct || 0).toFixed(1),
+      Number(o.subtotal || 0).toFixed(2),
+      Number(o.tax || 0).toFixed(2),
+      Number(o.total || 0).toFixed(2),
+      o.status,
+      o.paid_method || "",
+    ]);
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("
+");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(companyName || "MarginGuarda").replace(/[^a-z0-9]/gi, "_")}_Ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleUpgradeToPro = async () => {
     if (isUpgradingPro) return;
@@ -549,18 +780,92 @@ export default function MarginGuardaV3() {
     finally { setIsTranslating(false); }
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!companyName.trim() || !userName.trim()) return;
-    persistProfile({ companyName: companyName.trim(), userName: userName.trim(), contractorEmail: contractorEmail.trim() });
-    setCompanyName(companyName.trim());
-    setUserName(userName.trim());
-    setContractorEmail(contractorEmail.trim());
-    setIsLoggedIn(true);
-    fetchOrdersLedger(companyName.trim());
+  const handleGoogleAuth = async () => {
+    setAuthError(null);
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setAuthError(
+        lang === "ES"
+          ? "Configura NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en Vercel para activar Google."
+          : "Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel to enable Google sign-in."
+      );
+      return;
+    }
+
+    setIsGoogleAuthLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin,
+          queryParams: {
+            prompt: "select_account",
+          },
+        },
+      });
+      if (error) {
+        setAuthError(error.message);
+        setIsGoogleAuthLoading(false);
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Google sign-in failed");
+      setIsGoogleAuthLoading(false);
+    }
   };
 
-  const handleSignOut = () => { setShowSettings(false); setShowHistory(false); setIsLoggedIn(false); };
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyName.trim() || !userName.trim()) return;
+    const cleanCompany = companyName.trim();
+    const cleanUser = userName.trim();
+    const cleanEmail = contractorEmail.trim();
+
+    persistProfile({
+      companyName: cleanCompany,
+      userName: cleanUser,
+      contractorEmail: cleanEmail,
+    });
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && cleanEmail) {
+      await supabase.from("contractor_profiles").upsert(
+        {
+          email: cleanEmail.toLowerCase(),
+          auth_user_id: authUserId,
+          company_name: cleanCompany,
+          user_name: cleanUser,
+          avatar_url: googleAvatarUrl || null,
+          hourly_rate: hourlyRate,
+          markup_pct: markupPct,
+          tax_pct: taxPct,
+          stripe_account_id: stripeAccountId || null,
+          venmo_handle: venmoHandle || null,
+          cash_app_tag: cashAppTag || null,
+          plan,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "email" }
+      );
+    }
+
+    setCompanyName(cleanCompany);
+    setUserName(cleanUser);
+    setContractorEmail(cleanEmail);
+    setIsLoggedIn(true);
+    fetchOrdersLedger(cleanCompany);
+  };
+
+  const handleSignOut = async () => {
+    setShowSettings(false);
+    setShowHistory(false);
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setAuthUserId(null);
+    setGoogleAvatarUrl("");
+    setIsLoggedIn(false);
+  };
   const laborTotal = hours * hourlyRate;
   const markedUpMaterials = materialsCost * (1 + markupPct / 100);
   const clientSubtotal = laborTotal + markedUpMaterials;
@@ -758,10 +1063,6 @@ export default function MarginGuardaV3() {
 
   const handleApproveAndSign = async () => {
     if (!canApprove || isSubmitting) return;
-    if (hasReachedFreeLimit) {
-      setShowProModal(true);
-      return;
-    }
     setIsSubmitting(true);
     const newOrderId = `MG-${Math.floor(100000 + Math.random() * 900000)}`;
     const sigUrl = canvasRef.current?.toDataURL("image/png") || null;
@@ -948,11 +1249,23 @@ export default function MarginGuardaV3() {
     : null;
 
   const totalProtectedAmount = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+  const collectedAmount = orders
+    .filter((o) => o.status === "paid")
+    .reduce((acc, o) => acc + Number(o.total || 0), 0);
   const unpaidBalanceAmount = orders
     .filter((o) => o.status !== "paid")
     .reduce((acc, o) => acc + Number(o.total || 0), 0);
-
-  if (!isHydrated) return <div className="min-h-screen bg-[#F4F2EC]" />;
+  const totalMarginCaptured = orders.reduce((acc, o) => {
+    const mat = Number(o.materials_cost || 0);
+    const mk = Number(o.markup_pct || 0);
+    return acc + mat * (mk / 100);
+  }, 0);
+  const unpaidOrdersCount = orders.filter((o) => o.status !== "paid").length;
+  const filteredLedgerOrders = orders.filter((o) => {
+    if (ledgerFilter === "unpaid") return o.status !== "paid";
+    if (ledgerFilter === "paid") return o.status === "paid";
+    return true;
+  });
 
   const swissFontAndGridStyles = (
     <style>{`
@@ -974,13 +1287,168 @@ export default function MarginGuardaV3() {
       .mg-mono {
         font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
       }
+      @keyframes mgPieceSnap {
+        0% {
+          opacity: 0;
+          transform: translate(var(--mg-dx, 0px), var(--mg-dy, 0px)) scale(0.86);
+        }
+        70% {
+          opacity: 1;
+          transform: translate(0px, 0px) scale(1.02);
+        }
+        100% {
+          opacity: 1;
+          transform: translate(0px, 0px) scale(1);
+        }
+      }
+      .mg-logo-piece-assemble {
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+        animation: mgPieceSnap 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes mgSplashBarFill {
+        0% { width: 0%; }
+        100% { width: 100%; }
+      }
+      .mg-splash-progress {
+        animation: mgSplashBarFill 1850ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes mgScanSweep {
+        0% { transform: translateY(-100%); opacity: 0; }
+        25% { opacity: 0.7; }
+        75% { opacity: 0.7; }
+        100% { transform: translateY(340%); opacity: 0; }
+      }
+      .mg-scanline {
+        animation: mgScanSweep 1900ms ease-in-out infinite;
+      }
+      @keyframes mgFadeSlideUp {
+        0% { opacity: 0; transform: translateY(10px); }
+        100% { opacity: 1; transform: translateY(0px); }
+      }
+      .mg-reveal-up {
+        opacity: 0;
+        animation: mgFadeSlideUp 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
     `}</style>
   );
+
+  const animatedSplashOverlay = (
+    <div
+      key={`splash-${splashKey}`}
+      onClick={dismissSplash}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") dismissSplash();
+      }}
+      aria-label="Margin Guarda Launch Animation"
+      className={`fixed inset-0 z-[100] bg-[#111111] text-[#F4F2EC] flex flex-col justify-between p-6 select-none cursor-pointer overflow-hidden transition-all duration-300 ${
+        splashExiting ? "opacity-0 -translate-y-3 pointer-events-none" : "opacity-100 translate-y-0"
+      }`}
+      style={{
+        backgroundImage:
+          "linear-gradient(to right, rgba(244, 242, 236, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(244, 242, 236, 0.06) 1px, transparent 1px)",
+        backgroundSize: "32px 32px",
+      }}
+    >
+      {/* Top Telemetry Bar */}
+      <div className="max-w-lg w-full mx-auto flex items-center justify-between pt-1">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[#FF4D00] animate-ping" />
+          <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#F4F2EC]/80">
+            MARGIN GUARDA // V3.0
+          </span>
+        </div>
+        <span className="mg-mono px-2 py-0.5 rounded bg-[#FF4D00]/15 border border-[#FF4D00] text-[#FF4D00] text-[10px] font-bold uppercase tracking-widest">
+          FIELD TERMINAL
+        </span>
+      </div>
+
+      {/* Center Geometric Assembly & Clockwise Perimeter Pulse Stage */}
+      <div className="max-w-lg w-full mx-auto flex flex-col items-center text-center my-auto">
+        <div className="relative w-52 h-52 sm:w-60 sm:h-60 rounded-3xl bg-[#181818] border-2 border-[#F4F2EC]/20 shadow-[0_0_0_1px_#111111,10px_10px_0px_#FF4D00] flex items-center justify-center overflow-hidden">
+          {/* Corner Calibration Brackets */}
+          <span className="absolute top-3 left-3 w-3.5 h-3.5 border-t-2 border-l-2 border-[#FF4D00]" />
+          <span className="absolute top-3 right-3 w-3.5 h-3.5 border-t-2 border-r-2 border-[#FF4D00]" />
+          <span className="absolute bottom-3 left-3 w-3.5 h-3.5 border-b-2 border-l-2 border-[#FF4D00]" />
+          <span className="absolute bottom-3 right-3 w-3.5 h-3.5 border-b-2 border-r-2 border-[#FF4D00]" />
+
+          {/* Sweeping Laser Scanline */}
+          <div
+            aria-hidden="true"
+            className="mg-scanline pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-transparent via-[#FF4D00]/20 to-transparent"
+          />
+
+          <MarginGuardLogoMark
+            inverted
+            assemble
+            tracing
+            traceSpeedMs={75}
+            className="w-32 h-32 sm:w-36 sm:h-36 relative z-10"
+          />
+        </div>
+
+        <div className="mt-7 space-y-1.5 mg-reveal-up" style={{ animationDelay: "260ms" }}>
+          <span className="mg-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#FF4D00] block">
+            // PROTECT EVERY CHANGE ORDER
+          </span>
+          <h1 className="mg-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#F4F2EC]">
+            Margin Guarda
+          </h1>
+          <p className="mg-mono text-xs text-[#F4F2EC]/70 tracking-wider uppercase">
+            Instant Field Approvals · Zero Unbilled Scope
+          </p>
+        </div>
+
+        {/* Boot Sequence Telemetry */}
+        <div
+          className="mt-6 w-full max-w-xs bg-[#181818]/90 border border-[#F4F2EC]/15 rounded-xl p-3 text-left space-y-1.5 mg-reveal-up"
+          style={{ animationDelay: "460ms" }}
+        >
+          <div className="flex items-center justify-between mg-mono text-[10px]">
+            <span className="text-[#F4F2EC]/65">01 // SHIELD GEOMETRY</span>
+            <span className="text-emerald-400 font-bold">LOCKED</span>
+          </div>
+          <div className="flex items-center justify-between mg-mono text-[10px]">
+            <span className="text-[#F4F2EC]/65">02 // MARKUP & TAX ENGINE</span>
+            <span className="text-emerald-400 font-bold">READY</span>
+          </div>
+          <div className="flex items-center justify-between mg-mono text-[10px]">
+            <span className="text-[#F4F2EC]/65">03 // ONSITE STRIPE & LEDGER</span>
+            <span className="text-[#FF4D00] font-bold">ONLINE</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Progress Bar & Tap-to-Skip */}
+      <div className="max-w-lg w-full mx-auto space-y-2.5 pb-2">
+        <div className="w-full h-1.5 bg-[#F4F2EC]/15 rounded-full overflow-hidden">
+          <div className="mg-splash-progress h-full bg-[#FF4D00]" />
+        </div>
+        <div className="flex items-center justify-between mg-mono text-[10px] uppercase tracking-widest text-[#F4F2EC]/55">
+          <span>SWISS INDUSTRIAL STANDARD</span>
+          <span className="text-[#F4F2EC]/85 font-bold">TAP TO ENTER →</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (!isHydrated) {
+    return (
+      <div className="mg-swiss-root min-h-screen bg-[#111111]">
+        {swissFontAndGridStyles}
+        {animatedSplashOverlay}
+      </div>
+    );
+  }
 
   if (!isLoggedIn) {
     return (
       <div className="mg-swiss-root relative min-h-screen bg-[#F4F2EC] text-[#111111] flex flex-col antialiased overflow-x-hidden">
         {swissFontAndGridStyles}
+        {showSplash && animatedSplashOverlay}
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0"
@@ -1021,74 +1489,221 @@ export default function MarginGuardaV3() {
             </div>
           </div>
         </header>
-        <main className="relative z-10 flex-1 max-w-lg w-full mx-auto px-4 py-8 flex flex-col justify-center">
-          <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-24 h-24 rounded-2xl bg-[#111111] border-2 border-[#111111] shadow-[5px_5px_0px_#FF4D00] flex items-center justify-center mb-4">
-              <MarginGuardLogoMark inverted className="w-16 h-16" />
+        <main className="relative z-10 flex-1 max-w-lg w-full mx-auto px-4 py-6 flex flex-col justify-center space-y-4">
+          {/* Animated Swiss Industrial Hero Stage */}
+          <div className="bg-[#111111] text-[#F4F2EC] rounded-2xl p-5 border-2 border-[#111111] shadow-[6px_6px_0px_#FF4D00] relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <span className="mg-mono text-[10px] font-bold uppercase tracking-widest text-[#FF4D00]">
+                // {t.loginBadge}
+              </span>
+              <button
+                type="button"
+                onClick={replaySplash}
+                className="mg-mono px-2 py-0.5 rounded bg-[#F4F2EC]/10 hover:bg-[#FF4D00] text-[#F4F2EC] text-[10px] font-bold uppercase tracking-wider transition"
+              >
+                ↻ Replay Intro
+              </button>
             </div>
-            <span className="mg-mono text-[11px] font-bold uppercase tracking-widest text-[#FF4D00]">
-              // {t.loginBadge}
-            </span>
-            <h1 className="mg-display text-2xl font-extrabold tracking-tight text-[#111111] uppercase mt-1">
-              {t.loginTitle}
-            </h1>
-            <p className="text-[#111111]/75 text-sm mt-1 max-w-sm">{t.loginSub}</p>
+            <div className="flex items-center gap-4">
+              <div className="w-20 h-20 rounded-xl bg-[#1A1A1A] border border-[#F4F2EC]/20 flex items-center justify-center shrink-0">
+                <MarginGuardLogoMark
+                  inverted
+                  assemble
+                  tracing
+                  traceSpeedMs={105}
+                  className="w-14 h-14"
+                />
+              </div>
+              <div className="min-w-0">
+                <h1 className="mg-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#F4F2EC] uppercase leading-tight">
+                  {t.loginTitle}
+                </h1>
+                <p className="text-[#F4F2EC]/75 text-xs sm:text-sm mt-1 leading-snug">
+                  {t.loginSub}
+                </p>
+              </div>
+            </div>
           </div>
-          <form
-            onSubmit={handleLoginSubmit}
-            className="bg-white text-[#111111] rounded-xl p-6 border-2 border-[#111111] shadow-[6px_6px_0px_#111111] space-y-4"
-          >
-            <div className="space-y-1.5">
-              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-[#FF4D00]" />
-                {t.companyNameLabel}
-              </label>
-              <input
-                type="text"
-                required
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder={t.companyNamePlaceholder}
-                className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
-              />
+
+          <div className="bg-white text-[#111111] rounded-xl p-6 border-2 border-[#111111] shadow-[6px_6px_0px_#111111] space-y-4">
+            {/* Log In / Sign Up Mode Switcher */}
+            <div className="grid grid-cols-2 bg-[#F4F2EC] p-1 rounded-lg border border-[#111111]">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setAuthError(null);
+                }}
+                className={`mg-display py-2 rounded-md text-xs font-extrabold uppercase tracking-wider transition ${
+                  authMode === "signin"
+                    ? "bg-[#111111] text-[#F4F2EC]"
+                    : "text-[#111111]/70 hover:text-[#111111]"
+                }`}
+              >
+                {lang === "ES" ? "Iniciar Sesión" : "Log In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signup");
+                  setAuthError(null);
+                }}
+                className={`mg-display py-2 rounded-md text-xs font-extrabold uppercase tracking-wider transition ${
+                  authMode === "signup"
+                    ? "bg-[#FF4D00] text-white"
+                    : "text-[#111111]/70 hover:text-[#111111]"
+                }`}
+              >
+                {lang === "ES" ? "Crear Cuenta" : "Sign Up"}
+              </button>
             </div>
-            <div className="space-y-1.5">
-              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#FF4D00]" />
-                {t.userNameLabel}
-              </label>
-              <input
-                type="text"
-                required
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                placeholder={t.userNamePlaceholder}
-                className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
-              />
+
+            {/* Google OAuth Sign Up / Log In Button */}
+            {!authUserId ? (
+              <button
+                type="button"
+                disabled={isGoogleAuthLoading}
+                onClick={handleGoogleAuth}
+                className="mg-display w-full h-14 px-4 rounded-lg bg-white hover:bg-[#F4F2EC] text-[#111111] border-2 border-[#111111] shadow-[4px_4px_0px_#111111] font-extrabold text-sm uppercase tracking-wide flex items-center justify-center gap-3 transition active:translate-y-0.5 disabled:opacity-60"
+              >
+                {isGoogleAuthLoading ? (
+                  <Loader2 className="w-5 h-5 text-[#FF4D00] animate-spin" />
+                ) : (
+                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.3 0 6.08-1.09 8.11-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.23 1.18-3.26 0-6.02-2.2-7.01-5.16H.98v3.14C3.05 21.25 7.24 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M4.99 14.01c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.15H.98C.36 7.39 0 8.79 0 10.28s.36 2.89.98 4.13l4.01-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.75.98 6.85l4.01 3.14c.99-2.96 3.75-5.24 7.01-5.24Z"
+                    />
+                  </svg>
+                )}
+                <span>
+                  {authMode === "signup"
+                    ? lang === "ES"
+                      ? "Registrarse con Google"
+                      : "Sign Up with Google"
+                    : lang === "ES"
+                    ? "Continuar con Google"
+                    : "Continue with Google"}
+                </span>
+              </button>
+            ) : (
+              <div className="p-3 rounded-lg bg-[#111111] text-[#F4F2EC] border border-[#111111] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {googleAvatarUrl ? (
+                    <img
+                      src={googleAvatarUrl}
+                      alt={userName || "Google account"}
+                      className="w-8 h-8 rounded-full border border-[#FF4D00] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#FF4D00] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                      {(userName || contractorEmail || "G").charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#FF4D00] block">
+                      {lang === "ES" ? "CONECTADO CON GOOGLE" : "GOOGLE ACCOUNT VERIFIED"}
+                    </span>
+                    <span className="text-xs font-semibold truncate block">{contractorEmail}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="mg-mono text-[11px] font-bold uppercase underline text-[#F4F2EC]/80 hover:text-[#FF4D00] shrink-0"
+                >
+                  {lang === "ES" ? "Salir" : "Sign out"}
+                </button>
+              </div>
+            )}
+
+            {authError && (
+              <div className="p-3 rounded-lg bg-[#FF4D00]/10 border border-[#FF4D00] text-xs font-semibold text-[#111111]">
+                {authError}
+              </div>
+            )}
+
+            {/* Divider */}
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-[#111111]/20" />
+              <span className="mg-mono shrink mx-3 text-[10px] font-bold uppercase tracking-widest text-[#111111]/55">
+                {authUserId
+                  ? lang === "ES"
+                    ? "COMPLETA TU EMPRESA"
+                    : "FINISH COMPANY SETUP"
+                  : lang === "ES"
+                  ? "O PERFIL RÁPIDO DE CAMPO"
+                  : "OR QUICK FIELD PROFILE"}
+              </span>
+              <div className="flex-grow border-t border-[#111111]/20" />
             </div>
-            <div className="space-y-1.5">
-              <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                {t.loginEmailLabel}
-              </label>
-              <input
-                type="email"
-                value={contractorEmail}
-                onChange={(e) => setContractorEmail(e.target.value)}
-                placeholder={t.loginEmailPlaceholder}
-                className="w-full h-12 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-sm focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={!companyName.trim() || !userName.trim()}
-              className="mg-display w-full h-14 mt-2 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-bold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
-            >
-              {t.loginContinueBtn}
-              <ArrowRight className="w-5 h-5" />
-            </button>
-            <p className="mg-mono text-[11px] text-center text-[#111111]/60 pt-1">{t.loginNote}</p>
-          </form>
+
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#FF4D00]" />
+                  {t.companyNameLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder={t.companyNamePlaceholder}
+                  className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-[#FF4D00]" />
+                  {t.userNameLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder={t.userNamePlaceholder}
+                  className="w-full h-13 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-base font-medium focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="mg-mono text-xs font-bold uppercase tracking-wider text-[#111111]/75 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  {t.loginEmailLabel}
+                </label>
+                <input
+                  type="email"
+                  readOnly={Boolean(authUserId && contractorEmail)}
+                  value={contractorEmail}
+                  onChange={(e) => setContractorEmail(e.target.value)}
+                  placeholder={t.loginEmailPlaceholder}
+                  className="w-full h-12 px-3.5 rounded-lg bg-[#F4F2EC]/50 text-[#111111] border border-[#111111]/40 text-sm focus:bg-white focus:outline-none focus:border-[#111111] focus:ring-2 focus:ring-[#FF4D00] read-only:opacity-75"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!companyName.trim() || !userName.trim()}
+                className="mg-display w-full h-14 mt-2 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-bold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
+              >
+                {t.loginContinueBtn}
+                <ArrowRight className="w-5 h-5" />
+              </button>
+              <p className="mg-mono text-[11px] text-center text-[#111111]/60 pt-1">{t.loginNote}</p>
+            </form>
+          </div>
         </main>
       </div>
     );
@@ -1097,6 +1712,7 @@ export default function MarginGuardaV3() {
   return (
     <div className="mg-swiss-root relative min-h-screen bg-[#F4F2EC] text-[#111111] flex flex-col antialiased overflow-x-hidden">
       {swissFontAndGridStyles}
+      {showSplash && animatedSplashOverlay}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0"
@@ -1229,63 +1845,239 @@ export default function MarginGuardaV3() {
           </div>
         )}
 
-        <div
-          className={`mb-4 px-3.5 py-2.5 rounded-xl border-2 border-[#111111] flex items-center justify-between gap-3 ${
-            isPro
-              ? "bg-[#111111] text-[#F4F2EC]"
-              : hasReachedFreeLimit
-              ? "bg-[#111111] text-[#F4F2EC] shadow-[3px_3px_0px_#FF4D00]"
-              : "bg-white text-[#111111]"
-          }`}
+        {/* Financial Field Telemetry Deck */}
+        <section
+          aria-label="Field Financial Telemetry"
+          className="mb-4 bg-[#111111] text-[#F4F2EC] rounded-2xl border-2 border-[#111111] shadow-[4px_4px_0px_#FF4D00] overflow-hidden"
         >
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span
-                className={`mg-mono px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                  isPro
-                    ? "bg-[#FF4D00] text-white"
-                    : hasReachedFreeLimit
-                    ? "bg-[#FF4D00] text-white"
-                    : "bg-[#111111] text-[#F4F2EC]"
-                }`}
-              >
-                {isPro ? "PRO // UNLIMITED" : `FREE // ${monthlyOrdersCount}/${FREE_MONTHLY_LIMIT} THIS MONTH`}
-              </span>
-              {!isPro && (
-                <span className="mg-mono text-[11px] font-bold opacity-80 truncate">
-                  {hasReachedFreeLimit
-                    ? "Monthly limit reached"
-                    : `${Math.max(0, FREE_MONTHLY_LIMIT - monthlyOrdersCount)} left`}
-                </span>
-              )}
-            </div>
-            {!isPro && (
-              <div className="mt-1.5 h-1.5 w-36 bg-[#111111]/15 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#FF4D00] transition-all duration-300"
-                  style={{
-                    width: `${Math.min(100, Math.round((monthlyOrdersCount / FREE_MONTHLY_LIMIT) * 100))}%`,
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          {!isPro ? (
+          <div className="px-3.5 py-2 border-b border-[#F4F2EC]/15 flex items-center justify-between gap-2">
+            <span className="mg-mono text-[10px] font-bold uppercase tracking-widest text-[#F4F2EC]/70">
+              // FIELD CASHFLOW // UNLIMITED ORDERS
+            </span>
             <button
               type="button"
               onClick={() => setShowProModal(true)}
-              className="mg-display shrink-0 px-3 py-1.5 rounded-lg bg-[#FF4D00] hover:bg-[#E04400] text-white text-xs font-extrabold uppercase tracking-wider border border-[#111111] transition"
+              className={`mg-mono px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition ${
+                isPro
+                  ? "bg-[#FF4D00] text-white"
+                  : "bg-[#F4F2EC]/10 text-[#F4F2EC] hover:bg-[#FF4D00] hover:text-white border border-[#F4F2EC]/25"
+              }`}
             >
-              Go Pro
+              {isPro ? "PRO // 0% FEE" : `STARTER // ${PLATFORM_FEE_PCT}% FEE · GO PRO`}
             </button>
-          ) : (
-            <span className="mg-mono text-[11px] font-bold text-[#FF4D00] uppercase shrink-0">
-              {monthlyOrdersCount} Orders / Mo
-            </span>
-          )}
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-[#F4F2EC]/15">
+            <button
+              type="button"
+              onClick={() => {
+                setLedgerFilter("paid");
+                setFieldView("ledger");
+              }}
+              className="p-3 text-left hover:bg-[#F4F2EC]/5 transition"
+            >
+              <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#F4F2EC]/65 block">
+                Collected
+              </span>
+              <span className="mg-mono text-base sm:text-lg font-bold text-emerald-400 tabular-nums block mt-0.5">
+                ${collectedAmount.toFixed(2)}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLedgerFilter("unpaid");
+                setFieldView("ledger");
+              }}
+              className="p-3 text-left hover:bg-[#F4F2EC]/5 transition"
+            >
+              <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#F4F2EC]/65 block">
+                Unpaid Due
+              </span>
+              <span className="mg-mono text-base sm:text-lg font-bold text-[#FF4D00] tabular-nums block mt-0.5">
+                ${unpaidBalanceAmount.toFixed(2)}
+              </span>
+            </button>
+            <div className="p-3 text-left">
+              <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#F4F2EC]/65 block">
+                Markup Profit
+              </span>
+              <span className="mg-mono text-base sm:text-lg font-bold text-[#F4F2EC] tabular-nums block mt-0.5">
+                +${totalMarginCaptured.toFixed(0)}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Field Workspace Mode Switcher */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => setFieldView("terminal")}
+            className={`mg-display h-11 px-3 rounded-xl border-2 border-[#111111] font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition ${
+              fieldView === "terminal"
+                ? "bg-[#111111] text-[#F4F2EC] shadow-[3px_3px_0px_#FF4D00]"
+                : "bg-white text-[#111111] hover:bg-[#111111]/5"
+            }`}
+          >
+            <Plus className="w-4 h-4 text-[#FF4D00]" />
+            {t.newVariationBtn}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              fetchOrdersLedger(companyName);
+              setFieldView("ledger");
+            }}
+            className={`mg-display h-11 px-3 rounded-xl border-2 border-[#111111] font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition ${
+              fieldView === "ledger"
+                ? "bg-[#111111] text-[#F4F2EC] shadow-[3px_3px_0px_#FF4D00]"
+                : "bg-white text-[#111111] hover:bg-[#111111]/5"
+            }`}
+          >
+            <Banknote className="w-4 h-4 text-[#FF4D00]" />
+            Collect / Ledger
+            {unpaidOrdersCount > 0 && (
+              <span className="mg-mono px-1.5 py-0.5 rounded bg-[#FF4D00] text-white text-[10px] font-bold">
+                {unpaidOrdersCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {isConfirmed ? (
+        {fieldView === "ledger" ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 bg-white p-2 rounded-xl border-2 border-[#111111]">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: "all", label: `All (${orders.length})` },
+                    { id: "unpaid", label: `Unpaid (${unpaidOrdersCount})` },
+                    { id: "paid", label: `Paid (${orders.length - unpaidOrdersCount})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLedgerFilter(tab.id)}
+                    className={`mg-mono px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase transition ${
+                      ledgerFilter === tab.id
+                        ? "bg-[#111111] text-[#F4F2EC]"
+                        : "text-[#111111]/70 hover:text-[#111111]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="mg-mono px-2.5 py-1.5 rounded-lg bg-[#F4F2EC] hover:bg-[#FF4D00] hover:text-white text-[#111111] border border-[#111111] text-[11px] font-bold uppercase inline-flex items-center gap-1 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isPro ? "CSV" : "CSV · PRO"}
+              </button>
+            </div>
+
+            {isLoadingOrders ? (
+              <div className="py-12 flex justify-center">
+                <Loader2 className="w-6 h-6 text-[#FF4D00] animate-spin" />
+              </div>
+            ) : filteredLedgerOrders.length === 0 ? (
+              <div className="bg-white border-2 border-[#111111] rounded-2xl p-6 text-center space-y-2 shadow-[4px_4px_0px_#111111]">
+                <p className="mg-display font-extrabold text-base uppercase text-[#111111]">
+                  {t.historyEmptyTitle}
+                </p>
+                <p className="text-xs text-[#111111]/70">{t.historyEmptySub}</p>
+                <button
+                  type="button"
+                  onClick={() => setFieldView("terminal")}
+                  className="mg-display mt-2 px-4 py-2.5 rounded-lg bg-[#FF4D00] text-white text-xs font-extrabold uppercase tracking-wider border border-[#111111]"
+                >
+                  + {t.newVariationBtn}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredLedgerOrders.map((ord) => {
+                  const isPaid = ord.status === "paid";
+                  const formattedDate = ord.created_at
+                    ? new Date(ord.created_at).toLocaleDateString(
+                        lang === "ES" ? "es-US" : "en-US",
+                        { month: "short", day: "numeric" }
+                      )
+                    : "";
+                  return (
+                    <div
+                      key={ord.order_id}
+                      className="bg-white border-2 border-[#111111] rounded-xl p-3.5 space-y-2.5 shadow-[3px_3px_0px_#111111]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="mg-mono text-xs font-bold text-[#111111]">
+                            #{ord.order_id}
+                          </span>
+                          {formattedDate && (
+                            <span className="mg-mono text-[11px] text-[#111111]/55">
+                              {formattedDate}
+                            </span>
+                          )}
+                          {ord.client_name && (
+                            <span className="text-[11px] font-semibold text-[#111111]/75 truncate">
+                              // {ord.client_name}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`mg-mono inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border shrink-0 ${
+                            isPaid
+                              ? "bg-emerald-100 text-emerald-900 border-emerald-700"
+                              : "bg-[#FF4D00]/10 text-[#FF4D00] border-[#FF4D00]"
+                          }`}
+                        >
+                          {isPaid ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <Clock className="w-3 h-3" />
+                          )}
+                          {isPaid ? t.statusPaid : t.statusUnpaid}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#111111]/85 line-clamp-2">{ord.scope}</p>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#111111]/10">
+                        <span className="mg-mono text-lg font-extrabold text-[#111111] tabular-nums">
+                          ${Number(ord.total || 0).toFixed(2)}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {ord.payment_url && !isPaid && (
+                            <a
+                              href={ord.payment_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mg-mono px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white text-[11px] font-bold inline-flex items-center gap-1 border border-[#111111]"
+                            >
+                              {t.reopenPayLinkBtn}
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {!isPaid && (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkOrderPaid(ord.order_id)}
+                              className="mg-mono px-3 py-1.5 rounded-lg bg-[#111111] text-[#F4F2EC] text-[11px] font-bold hover:bg-[#FF4D00] transition"
+                            >
+                              {t.markPaidBtn}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : isConfirmed ? (
           <div className="space-y-4">
             {/* Approved & Locked Confirmation Strip */}
             <div className="bg-[#111111] text-[#F4F2EC] border-2 border-[#111111] rounded-xl p-4 flex items-center justify-between gap-3 shadow-[4px_4px_0px_#FF4D00]">
@@ -1525,9 +2317,9 @@ export default function MarginGuardaV3() {
                     <button
                       type="button"
                       onClick={handleConfirmOnsitePayment}
-                      className="mg-display w-full h-13 rounded-lg bg-[#111111] hover:bg-[#FF4D00] text-[#F4F2EC] font-bold uppercase tracking-wide text-sm flex items-center justify-center gap-2 transition active:translate-y-0.5"
+                      className="group mg-display w-full h-14 rounded-lg bg-[#111111] hover:bg-[#FF4D00] text-[#F4F2EC] font-extrabold uppercase tracking-wide text-sm flex items-center justify-center gap-2.5 border-2 border-[#111111] shadow-[3px_3px_0px_#FF4D00] hover:shadow-[3px_3px_0px_#111111] transition active:translate-y-0.5"
                     >
-                      <Banknote className="w-4 h-4 text-[#FF4D00] group-hover:text-white" />
+                      <Banknote className="w-6 h-6 shrink-0 text-[#FF4D00] group-hover:text-white transition-colors" />
                       {t.confirmOnsitePaidBtn} (${amountDueOnsite.toFixed(2)})
                     </button>
                   </div>
@@ -2073,7 +2865,7 @@ export default function MarginGuardaV3() {
         )}
       </main>
 
-      {!isConfirmed && (
+      {fieldView === "terminal" && !isConfirmed && (
         <div className="fixed bottom-0 inset-x-0 z-30 bg-[#F4F2EC]/95 backdrop-blur-md border-t-2 border-[#111111] px-4 py-3">
           <div className="max-w-lg mx-auto flex items-center gap-3">
             {step > 1 && (
@@ -2089,14 +2881,8 @@ export default function MarginGuardaV3() {
             {step < 4 ? (
               <button
                 type="button"
-                disabled={step === 1 && scope.trim().length === 0 && !hasReachedFreeLimit}
-                onClick={() => {
-                  if (hasReachedFreeLimit) {
-                    setShowProModal(true);
-                    return;
-                  }
-                  setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
-                }}
+                disabled={step === 1 && scope.trim().length === 0}
+                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
                 className="mg-display flex-1 h-14 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-extrabold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
               >
                 {step === 1 && t.nextStep1Btn}
@@ -2444,12 +3230,12 @@ export default function MarginGuardaV3() {
               <div className="p-3 rounded-xl bg-white border-2 border-[#111111] flex items-center justify-between gap-2">
                 <div>
                   <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]/65 block">
-                    Subscription Plan
+                    Financial Account Tier
                   </span>
                   <span className="mg-display text-sm font-extrabold uppercase text-[#111111]">
                     {isPro
-                      ? "Margin Guarda Pro (Unlimited)"
-                      : `Free Plan (${monthlyOrdersCount}/${FREE_MONTHLY_LIMIT} used this month)`}
+                      ? "Margin Guarda Pro (0% Platform Fee)"
+                      : `Starter Field Plan (Unlimited Orders · ${PLATFORM_FEE_PCT}% Fee)`}
                   </span>
                 </div>
                 {!isPro && (
@@ -2461,12 +3247,12 @@ export default function MarginGuardaV3() {
                     }}
                     className="mg-display px-3 py-2 rounded-lg bg-[#FF4D00] text-white text-xs font-extrabold uppercase tracking-wider border border-[#111111]"
                   >
-                    Upgrade ({PRO_PRICE_LABEL})
+                    0% Fee ({PRO_PRICE_LABEL})
                   </button>
                 )}
               </div>
               <p className="mg-mono text-center text-[11px] font-bold tracking-wider uppercase text-[#111111]/55 pt-1">
-                MARGIN GUARDA V3 // SWISS INDUSTRIAL STANDARD
+                MARGIN GUARDA V3 // FINANCIAL FIELD TERMINAL
               </p>
             </div>
           </div>
@@ -2479,13 +3265,13 @@ export default function MarginGuardaV3() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="mg-mono px-2 py-0.5 rounded bg-[#FF4D00] text-white text-[10px] font-bold uppercase tracking-widest">
-                  // MONTHLY LIMIT REACHED ({monthlyOrdersCount}/{FREE_MONTHLY_LIMIT})
+                  // ZERO PLATFORM FEE UPGRADE
                 </span>
                 <h2 className="mg-display text-2xl font-extrabold text-[#111111] uppercase mt-2 leading-tight">
-                  Upgrade to Margin Guarda Pro
+                  Margin Guarda Pro Financial Suite
                 </h2>
                 <p className="text-sm text-[#111111]/75 mt-1">
-                  You have used all {FREE_MONTHLY_LIMIT} free change orders this month. Go Pro for unlimited field approvals and instant payouts.
+                  Starter is always unlimited. Upgrade to Pro to drop your Stripe platform fee from {PLATFORM_FEE_PCT}% to 0% and unlock 1-click accounting CSV exports.
                 </p>
               </div>
               <button
@@ -2500,7 +3286,7 @@ export default function MarginGuardaV3() {
             <div className="bg-white rounded-xl border-2 border-[#111111] p-4 space-y-2.5">
               <div className="flex items-baseline justify-between border-b border-[#111111]/15 pb-2.5">
                 <span className="mg-display font-extrabold uppercase text-base">
-                  Pro Contractor Plan
+                  Pro Contractor Suite
                 </span>
                 <span className="mg-mono text-xl font-extrabold text-[#FF4D00]">
                   {PRO_PRICE_LABEL}
@@ -2509,19 +3295,19 @@ export default function MarginGuardaV3() {
               <ul className="space-y-1.5 text-xs font-medium text-[#111111]/85">
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
-                  <span>Unlimited monthly change orders & client signatures</span>
+                  <span>0% Margin Guarda platform fee on all Stripe payment links</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
-                  <span>Instant Stripe, Venmo & Cash App onsite payment links</span>
+                  <span>1-click CSV accounting & tax export from your field ledger</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
-                  <span>Branded PDF work orders + Supabase cloud ledger</span>
+                  <span>Unlimited change orders, signatures, PDFs & cloud sync</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
-                  <span>Bilingual EN / ES field dictation & translation</span>
+                  <span>Instant Stripe, Venmo, Cash App & onsite cash/check collection</span>
                 </li>
               </ul>
             </div>
@@ -2538,14 +3324,14 @@ export default function MarginGuardaV3() {
                 ) : (
                   <ShieldCheck className="w-5 h-5" />
                 )}
-                {isUpgradingPro ? "Redirecting to Stripe..." : `Go Pro Now — ${PRO_PRICE_LABEL}`}
+                {isUpgradingPro ? "Redirecting to Stripe..." : `Activate 0% Fee Pro — ${PRO_PRICE_LABEL}`}
               </button>
               <button
                 type="button"
                 onClick={() => setShowProModal(false)}
                 className="mg-mono w-full h-10 rounded-lg bg-transparent text-[#111111]/70 hover:text-[#111111] text-xs font-bold uppercase tracking-wider"
               >
-                Maybe Later
+                Continue on Unlimited Starter ({PLATFORM_FEE_PCT}% Fee)
               </button>
             </div>
           </div>
@@ -2566,4 +3352,3 @@ interface SpeechRecognitionInstance {
   onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
-
