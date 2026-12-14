@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
 
     const apiKey = process.env.RESEND_API_KEY;
     const fromEmail =
-      process.env.RESEND_FROM_EMAIL || "MarginGuard <onboarding@resend.dev>";
+      process.env.RESEND_FROM_EMAIL || "Margin Guarda <onboarding@resend.dev>";
 
     const rawList: unknown[] = [
       ...(Array.isArray(clientEmails) ? clientEmails : []),
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     const isEs = lang === "ES";
-    const companyDisplay = companyName || "MarginGuard Contractor";
+    const companyDisplay = companyName || "Margin Guarda Contractor";
     const subject = isEs
       ? `${companyDisplay} - Orden de Cambio Aprobada #${orderId} ($${Number(total).toFixed(2)})`
       : `${companyDisplay} - Approved Work Change Order #${orderId} ($${Number(total).toFixed(2)})`;
@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
     if (pdfBase64) {
       resendPayload.attachments = [
         {
-          filename: `MarginGuard-${orderId}.pdf`,
+          filename: `Margin Guarda-${orderId}.pdf`,
           content: pdfBase64,
         },
       ];

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useId } from "react";
 import {
   Camera,
   Image as ImageIcon,
@@ -53,20 +53,127 @@ interface ContractorProfile {
 }
 
 function MarginGuardLogoMark({ className = "w-14 h-14" }: { className?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const strokeGradId = `mg-stroke-${uid}`;
+  const fillGradId = `mg-fill-${uid}`;
+  const monoGradId = `mg-mono-${uid}`;
+
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" className={className} aria-hidden="true">
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 64 64"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
       <defs>
-        <linearGradient id="mgGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#F3D078" />
-          <stop offset="55%" stopColor="#D4AF37" />
-          <stop offset="100%" stopColor="#AA8220" />
+        <linearGradient id={strokeGradId} x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="50%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#9A7218" />
+        </linearGradient>
+        <linearGradient id={fillGradId} x1="32" y1="6" x2="32" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#D4AF37" stopOpacity="0.04" />
+        </linearGradient>
+        <linearGradient id={monoGradId} x1="18" y1="20" x2="46" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF3C7" />
+          <stop offset="55%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#D97706" />
         </linearGradient>
       </defs>
-      <path d="M236 444 L108 370 L108 106 L256 172 L404 106 L404 370 L276 444" fill="none" stroke="url(#mgGoldGrad)" strokeWidth="30" strokeLinecap="square" strokeLinejoin="miter" />
-      <path d="M164 334 L164 196 L256 238 L348 196 L348 334 L298 363" fill="none" stroke="url(#mgGoldGrad)" strokeWidth="26" strokeLinecap="square" strokeLinejoin="miter" />
-      <path d="M256 444 L256 292 M218 326 L256 288 L294 326" fill="none" stroke="url(#mgGoldGrad)" strokeWidth="28" strokeLinecap="square" strokeLinejoin="miter" />
+
+      <path
+        d="M32 6L52 14.5V30.5C52 43.2 43.5 52.8 32 58C20.5 52.8 12 43.2 12 30.5V14.5L32 6Z"
+        fill={`url(#${fillGradId})`}
+        stroke={`url(#${strokeGradId})`}
+        strokeWidth="3.75"
+        strokeLinejoin="round"
+      />
+
+      <path
+        d="M20.5 40.5V23.5L32 34L43.5 23.5V40.5"
+        stroke={`url(#${monoGradId})`}
+        strokeWidth="4.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      <circle cx="32" cy="20.5" r="2.2" fill="#FDE68A" />
     </svg>
   );
+}
+
+function DialectFlag({ code }: { code: SpanishDialect }) {
+  switch (code) {
+    case "es-MX":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="8" height="16" x="0" fill="#006847" />
+          <rect width="8" height="16" x="8" fill="#FFFFFF" />
+          <rect width="8" height="16" x="16" fill="#CE1126" />
+          <circle cx="12" cy="8" r="1.8" fill="#8C6239" />
+          <path d="M10.2 9.2 Q12 10.6 13.8 9.2" fill="none" stroke="#006847" strokeWidth="0.9" />
+        </svg>
+      );
+    case "es-PR":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="24" height="16" fill="#ED0000" />
+          <rect width="24" height="3.2" y="3.2" fill="#FFFFFF" />
+          <rect width="24" height="3.2" y="9.6" fill="#FFFFFF" />
+          <polygon points="0,0 12.5,8 0,16" fill="#0050F0" />
+          <polygon points="4.3,5.5 5.1,7.4 7.1,7.5 5.5,8.7 6.0,10.6 4.3,9.5 2.6,10.6 3.1,8.7 1.5,7.5 3.5,7.4" fill="#FFFFFF" />
+        </svg>
+      );
+    case "es-DO":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="10.5" height="6.5" x="0" y="0" fill="#002D62" />
+          <rect width="10.5" height="6.5" x="13.5" y="0" fill="#CE1126" />
+          <rect width="10.5" height="6.5" x="0" y="9.5" fill="#CE1126" />
+          <rect width="10.5" height="6.5" x="13.5" y="9.5" fill="#002D62" />
+          <rect width="3" height="16" x="10.5" y="0" fill="#FFFFFF" />
+          <rect width="24" height="3" x="0" y="6.5" fill="#FFFFFF" />
+          <circle cx="12" cy="8" r="1.2" fill="#006847" />
+        </svg>
+      );
+    case "es-US":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="24" height="16" fill="#B22234" />
+          <rect width="24" height="2.2" y="2.3" fill="#FFFFFF" />
+          <rect width="24" height="2.2" y="6.9" fill="#FFFFFF" />
+          <rect width="24" height="2.2" y="11.5" fill="#FFFFFF" />
+          <rect width="11" height="9" x="0" y="0" fill="#3C3B6E" />
+          <circle cx="3" cy="2.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="6" cy="2.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="9" cy="2.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="4.5" cy="4.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="7.5" cy="4.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="3" cy="6.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="6" cy="6.5" r="0.7" fill="#FFFFFF" />
+          <circle cx="9" cy="6.5" r="0.7" fill="#FFFFFF" />
+        </svg>
+      );
+    case "es-419":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="24" height="16" fill="#0369A1" />
+          <circle cx="12" cy="8" r="6" fill="#0284C7" stroke="#38BDF8" strokeWidth="0.8" />
+          <path d="M9.5 3.8 L12 4.5 L11.5 6.8 L13.8 8.2 L13 12.2 L11 13 L10.5 9.5 L8.8 7.5 Z" fill="#34D399" />
+        </svg>
+      );
+    case "es-ES":
+      return (
+        <svg viewBox="0 0 24 16" className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" aria-hidden="true">
+          <rect width="24" height="4" y="0" fill="#AA151B" />
+          <rect width="24" height="8" y="4" fill="#F1BF00" />
+          <rect width="24" height="4" y="12" fill="#AA151B" />
+          <rect width="2.2" height="3.2" x="6.5" y="6.4" rx="0.5" fill="#AA151B" />
+        </svg>
+      );
+  }
 }
 
 export default function MarginGuardV2() {
@@ -607,7 +714,7 @@ export default function MarginGuardV2() {
 
   const handleDownloadPdf = async () => {
     const { doc } = await buildPdfDocument(orderId || "DRAFT", signatureDataUrl);
-    const safeCo = companyName.trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "MarginGuard";
+    const safeCo = companyName.trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "Margin_Guarda";
     doc.save(`${safeCo}-${orderId || "ChangeOrder"}.pdf`);
   };
 
@@ -644,7 +751,7 @@ export default function MarginGuardV2() {
             <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#1A1D2E] to-[#0B0D17] border border-[#D4AF37]/80 shadow-[0_0_15px_rgba(212,175,55,0.25)] flex items-center justify-center shrink-0">
               <MarginGuardLogoMark className="w-5 h-5" />
             </div>
-            <span className="font-bold tracking-tight text-white text-base">MarginGuard</span>
+            <span className="font-bold tracking-tight text-white text-base">Margin Guarda</span>
           </div>
           <div className="flex items-center bg-white/10 border border-white/15 p-0.5 rounded-full backdrop-blur-md">
             {(["EN", "ES"] as Language[]).map((code) => (
@@ -700,7 +807,7 @@ export default function MarginGuardV2() {
               <MarginGuardLogoMark className="w-5 h-5" />
             </div>
             <div className="min-w-0 leading-tight">
-              <span className="font-bold tracking-tight text-white text-sm block truncate">{companyName || "MarginGuard"}</span>
+              <span className="font-bold tracking-tight text-white text-sm block truncate">{companyName || "Margin Guarda"}</span>
               <span className="text-[11px] text-zinc-400 block truncate">{userName}</span>
             </div>
           </div>
@@ -751,7 +858,20 @@ export default function MarginGuardV2() {
             <div className="max-w-lg mx-auto px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0 mr-1">Dialecto:</span>
               {SPANISH_DIALECTS.map((d) => (
-                <button key={d.code} type="button" disabled={isTranslating} onClick={() => handleDialectChange(d.code)} className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 ${dialect === d.code ? "bg-amber-400 text-zinc-950 shadow-sm" : "bg-white/10 text-zinc-300 hover:bg-white/15 hover:text-white"}`}>{d.shortLabel}</button>
+                <button
+                  key={d.code}
+                  type="button"
+                  disabled={isTranslating}
+                  onClick={() => handleDialectChange(d.code)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 ${
+                    dialect === d.code
+                      ? "bg-amber-400 text-zinc-950 shadow-sm"
+                      : "bg-white/10 text-zinc-300 hover:bg-white/15 hover:text-white"
+                  }`}
+                >
+                  <DialectFlag code={d.code} />
+                  <span>{d.shortLabel}</span>
+                </button>
               ))}
             </div>
           </div>
@@ -896,7 +1016,7 @@ export default function MarginGuardV2() {
             {step === 4 && (
               <div className="bg-white text-zinc-900 rounded-3xl shadow-2xl shadow-black/50 overflow-hidden">
                 <div className="bg-zinc-950 text-white px-5 py-3.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0"><Building2 className="w-4 h-4 text-amber-400 shrink-0" /><span className="font-bold text-sm tracking-wide uppercase truncate">{companyName || "MarginGuard"}</span></div>
+                  <div className="flex items-center gap-2 min-w-0"><Building2 className="w-4 h-4 text-amber-400 shrink-0" /><span className="font-bold text-sm tracking-wide uppercase truncate">{companyName || "Margin Guarda"}</span></div>
                   {userName && (<span className="text-[11px] text-zinc-300 shrink-0">{t.preparedByLabel}: <strong className="text-white">{userName}</strong></span>)}
                 </div>
                 <div className="p-5 border-b border-dashed border-zinc-300 flex justify-between items-start">

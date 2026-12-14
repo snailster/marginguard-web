@@ -10,17 +10,18 @@ export type SpanishDialect =
 
 export interface DialectOption {
   code: SpanishDialect;
+  flag: string;
   shortLabel: string;
   fullLabel: string;
 }
 
 export const SPANISH_DIALECTS: DialectOption[] = [
-  { code: "es-MX", shortLabel: "MX", fullLabel: "Español (México)" },
-  { code: "es-PR", shortLabel: "PR", fullLabel: "Español (Puerto Rico)" },
-  { code: "es-DO", shortLabel: "DR", fullLabel: "Español (Rep. Dominicana)" },
-  { code: "es-US", shortLabel: "US", fullLabel: "Español (EE. UU.)" },
-  { code: "es-419", shortLabel: "LATAM", fullLabel: "Español (Latinoamérica)" },
-  { code: "es-ES", shortLabel: "ES", fullLabel: "Español (España)" },
+  { code: "es-MX", flag: "🇲🇽", shortLabel: "MX", fullLabel: "🇲🇽 Español (México)" },
+  { code: "es-PR", flag: "🇵🇷", shortLabel: "PR", fullLabel: "🇵🇷 Español (Puerto Rico)" },
+  { code: "es-DO", flag: "🇩🇴", shortLabel: "DR", fullLabel: "🇩🇴 Español (Rep. Dominicana)" },
+  { code: "es-US", flag: "🇺🇸", shortLabel: "US", fullLabel: "🇺🇸 Español (EE. UU.)" },
+  { code: "es-419", flag: "🌎", shortLabel: "LATAM", fullLabel: "🌎 Español (Latinoamérica)" },
+  { code: "es-ES", flag: "🇪🇸", shortLabel: "ES", fullLabel: "🇪🇸 Español (España)" },
 ];
 
 const EN = {
@@ -28,7 +29,7 @@ const EN = {
   pricingDefaultsAria: "Pricing & Payout Settings",
   historyAria: "Change Order Ledger",
   loginBadge: "Field Change-Order Protection",
-  loginTitle: "Sign In to MarginGuard",
+  loginTitle: "Sign In to Margin Guarda",
   loginSub: "Set up your contractor profile once to brand every change order and PDF.",
   companyNameLabel: "Company Name",
   companyNamePlaceholder: "e.g., Apex Plumbing & Heating LLC",
@@ -102,7 +103,7 @@ const EN = {
   clearBtn: "Clear",
   signNotice: "By signing below, client authorizes {company} to perform the extra work above and agrees to pay the total shown.",
   signPlaceholder: "Sign with finger or stylus here",
-  signedDigitallyPdf: "Digitally signed via MarginGuard",
+  signedDigitallyPdf: "Digitally signed via Margin Guarda",
   backBtn: "Back",
   nextStep1Btn: "Next: Site Photo",
   nextStep2PhotoBtn: "Next: Price Work",
@@ -147,7 +148,7 @@ const ES_BASE: Translations = {
   pricingDefaultsAria: "Configuración de precios y pagos",
   historyAria: "Historial de Órdenes de Cambio",
   loginBadge: "Protección de Órdenes de Cambio",
-  loginTitle: "Entrar a MarginGuard",
+  loginTitle: "Entrar a Margin Guarda",
   loginSub: "Configura tu perfil una vez para personalizar cada orden de cambio y PDF.",
   companyNameLabel: "Nombre de la Empresa",
   companyNamePlaceholder: "ej., Plomería y Servicios Rivera LLC",
@@ -221,7 +222,7 @@ const ES_BASE: Translations = {
   clearBtn: "Borrar",
   signNotice: "Al firmar abajo, el cliente autoriza a {company} a realizar el trabajo extra descrito y acepta pagar el total indicado.",
   signPlaceholder: "Firme con el dedo aquí",
-  signedDigitallyPdf: "Firmado digitalmente con MarginGuard",
+  signedDigitallyPdf: "Firmado digitalmente con Margin Guarda",
   backBtn: "Atrás",
   nextStep1Btn: "Siguiente: Foto",
   nextStep2PhotoBtn: "Siguiente: Precio",
