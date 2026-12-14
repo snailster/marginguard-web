@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState, useRef, useEffect, useCallback, useId } from "react";
 import {
@@ -42,6 +42,12 @@ import type { ChangeOrderRecord } from "../lib/supabase";
 const PROFILE_STORAGE_KEY = "marginguard_contractor_profile_v1";
 const ORDERS_STORAGE_KEY = "marginguard_orders_ledger_v1";
 
+const FREE_MONTHLY_LIMIT = Math.max(
+  1,
+  Number(process.env.NEXT_PUBLIC_FREE_MONTHLY_LIMIT || 3)
+);
+const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || "$29/mo";
+
 interface ContractorProfile {
   companyName: string;
   userName: string;
@@ -53,6 +59,8 @@ interface ContractorProfile {
   stripeAccountId?: string;
   venmoHandle?: string;
   cashAppTag?: string;
+  plan?: "free" | "pro";
+  stripeCustomerId?: string;
 }
 
 const MG_LOGO_PIECES: { points: string; isAccent?: boolean }[] = [
@@ -204,6 +212,11 @@ export default function MarginGuardaV3() {
   const [venmoHandle, setVenmoHandle] = useState<string>("");
   const [cashAppTag, setCashAppTag] = useState<string>("");
   const [isConnectingStripe, setIsConnectingStripe] = useState<boolean>(false);
+  const [plan, setPlan] = useState<"free" | "pro">("free");
+  const [stripeCustomerId, setStripeCustomerId] = useState<string>("");
+  const [showProModal, setShowProModal] = useState<boolean>(false);
+  const [isUpgradingPro, setIsUpgradingPro] = useState<boolean>(false);
+  const [proBannerMsg, setProBannerMsg] = useState<string | null>(null);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isConfirmed, setIsConfirmed] = useState(false);
@@ -300,9 +313,28 @@ export default function MarginGuardaV3() {
         if (loaded.stripeAccountId) setStripeAccountId(loaded.stripeAccountId);
         if (loaded.venmoHandle) setVenmoHandle(loaded.venmoHandle);
         if (loaded.cashAppTag) setCashAppTag(loaded.cashAppTag);
+        if (loaded.plan === "pro") setPlan("pro");
+        if (loaded.stripeCustomerId) setStripeCustomerId(loaded.stripeCustomerId);
         if (loaded.companyName?.trim() && loaded.userName?.trim()) {
           setIsLoggedIn(true);
           fetchOrdersLedger(loaded.companyName);
+          fetch(`/api/subscription?company=${encodeURIComponent(loaded.companyName.trim())}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((subData) => {
+              if (subData?.plan === "pro") {
+                setPlan("pro");
+                if (subData.stripeCustomerId) setStripeCustomerId(subData.stripeCustomerId);
+                localStorage.setItem(
+                  PROFILE_STORAGE_KEY,
+                  JSON.stringify({
+                    ...loaded,
+                    plan: "pro",
+                    stripeCustomerId: subData.stripeCustomerId || loaded.stripeCustomerId,
+                  })
+                );
+              }
+            })
+            .catch(() => {});
         }
       }
       const params = new URLSearchParams(window.location.search);
@@ -311,6 +343,41 @@ export default function MarginGuardaV3() {
         setStripeAccountId(returnedAcct);
         localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ ...loaded, stripeAccountId: returnedAcct }));
         window.history.replaceState({}, "", window.location.pathname);
+      }
+      if (params.get("pro_upgraded") === "1") {
+        const checkoutSessionId = params.get("session_id") || "";
+        window.history.replaceState({}, "", window.location.pathname);
+        if (checkoutSessionId) {
+          fetch("/api/subscription", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: checkoutSessionId,
+              companyName: loaded.companyName || "",
+              contractorEmail: loaded.contractorEmail || "",
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((resData) => {
+              if (resData?.activated || resData?.plan === "pro") {
+                setPlan("pro");
+                if (resData.stripeCustomerId) setStripeCustomerId(resData.stripeCustomerId);
+                setProBannerMsg("Margin Guarda Pro Activated — Unlimited Change Orders Unlocked");
+                localStorage.setItem(
+                  PROFILE_STORAGE_KEY,
+                  JSON.stringify({
+                    ...loaded,
+                    plan: "pro",
+                    stripeCustomerId: resData.stripeCustomerId || loaded.stripeCustomerId,
+                  })
+                );
+              }
+            })
+            .catch(() => {});
+        } else {
+          setPlan("pro");
+          setProBannerMsg("Margin Guarda Pro Activated — Unlimited Change Orders Unlocked");
+        }
       }
     } catch {} finally { setIsHydrated(true); }
   }, [fetchOrdersLedger]);
@@ -328,8 +395,46 @@ export default function MarginGuardaV3() {
         stripeAccountId: overrides?.stripeAccountId ?? stripeAccountId,
         venmoHandle: overrides?.venmoHandle ?? venmoHandle,
         cashAppTag: overrides?.cashAppTag ?? cashAppTag,
+        plan: overrides?.plan ?? plan,
+        stripeCustomerId: overrides?.stripeCustomerId ?? stripeCustomerId,
       }));
     } catch {}
+  };
+
+  const nowDate = new Date();
+  const monthlyOrdersCount = orders.filter((o) => {
+    if (!o.created_at) return true;
+    const d = new Date(o.created_at);
+    return d.getFullYear() === nowDate.getFullYear() && d.getMonth() === nowDate.getMonth();
+  }).length;
+  const isPro = plan === "pro";
+  const hasReachedFreeLimit = !isPro && monthlyOrdersCount >= FREE_MONTHLY_LIMIT;
+
+  const handleUpgradeToPro = async () => {
+    if (isUpgradingPro) return;
+    setIsUpgradingPro(true);
+    try {
+      persistProfile();
+      const res = await fetch("/api/upgrade-pro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyName: companyName.trim(),
+          userName: userName.trim(),
+          contractorEmail: contractorEmail.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data?.url) {
+        window.location.href = data.url;
+        return;
+      }
+      alert(data?.error || "Configure STRIPE_SECRET_KEY in Vercel to enable Pro checkout.");
+    } catch {
+      alert("Unable to connect to Stripe Pro checkout.");
+    } finally {
+      setIsUpgradingPro(false);
+    }
   };
 
   const handleMarkOrderPaid = async (targetOrderId: string, method: string = "manual") => {
@@ -653,6 +758,10 @@ export default function MarginGuardaV3() {
 
   const handleApproveAndSign = async () => {
     if (!canApprove || isSubmitting) return;
+    if (hasReachedFreeLimit) {
+      setShowProModal(true);
+      return;
+    }
     setIsSubmitting(true);
     const newOrderId = `MG-${Math.floor(100000 + Math.random() * 900000)}`;
     const sigUrl = canvasRef.current?.toDataURL("image/png") || null;
@@ -1105,6 +1214,77 @@ export default function MarginGuardaV3() {
       </header>
 
       <main className="relative z-10 flex-1 max-w-lg w-full mx-auto px-4 pt-5 pb-28">
+        {proBannerMsg && (
+          <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-[#111111] text-[#F4F2EC] border-2 border-[#FF4D00] flex items-center justify-between gap-2">
+            <span className="mg-mono text-xs font-bold uppercase tracking-wide text-[#FF4D00]">
+              ★ {proBannerMsg}
+            </span>
+            <button
+              type="button"
+              onClick={() => setProBannerMsg(null)}
+              className="text-xs font-bold text-[#F4F2EC]/70 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        <div
+          className={`mb-4 px-3.5 py-2.5 rounded-xl border-2 border-[#111111] flex items-center justify-between gap-3 ${
+            isPro
+              ? "bg-[#111111] text-[#F4F2EC]"
+              : hasReachedFreeLimit
+              ? "bg-[#111111] text-[#F4F2EC] shadow-[3px_3px_0px_#FF4D00]"
+              : "bg-white text-[#111111]"
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className={`mg-mono px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                  isPro
+                    ? "bg-[#FF4D00] text-white"
+                    : hasReachedFreeLimit
+                    ? "bg-[#FF4D00] text-white"
+                    : "bg-[#111111] text-[#F4F2EC]"
+                }`}
+              >
+                {isPro ? "PRO // UNLIMITED" : `FREE // ${monthlyOrdersCount}/${FREE_MONTHLY_LIMIT} THIS MONTH`}
+              </span>
+              {!isPro && (
+                <span className="mg-mono text-[11px] font-bold opacity-80 truncate">
+                  {hasReachedFreeLimit
+                    ? "Monthly limit reached"
+                    : `${Math.max(0, FREE_MONTHLY_LIMIT - monthlyOrdersCount)} left`}
+                </span>
+              )}
+            </div>
+            {!isPro && (
+              <div className="mt-1.5 h-1.5 w-36 bg-[#111111]/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#FF4D00] transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, Math.round((monthlyOrdersCount / FREE_MONTHLY_LIMIT) * 100))}%`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          {!isPro ? (
+            <button
+              type="button"
+              onClick={() => setShowProModal(true)}
+              className="mg-display shrink-0 px-3 py-1.5 rounded-lg bg-[#FF4D00] hover:bg-[#E04400] text-white text-xs font-extrabold uppercase tracking-wider border border-[#111111] transition"
+            >
+              Go Pro
+            </button>
+          ) : (
+            <span className="mg-mono text-[11px] font-bold text-[#FF4D00] uppercase shrink-0">
+              {monthlyOrdersCount} Orders / Mo
+            </span>
+          )}
+        </div>
+
         {isConfirmed ? (
           <div className="space-y-4">
             {/* Approved & Locked Confirmation Strip */}
@@ -1909,8 +2089,14 @@ export default function MarginGuardaV3() {
             {step < 4 ? (
               <button
                 type="button"
-                disabled={step === 1 && scope.trim().length === 0}
-                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                disabled={step === 1 && scope.trim().length === 0 && !hasReachedFreeLimit}
+                onClick={() => {
+                  if (hasReachedFreeLimit) {
+                    setShowProModal(true);
+                    return;
+                  }
+                  setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
+                }}
                 className="mg-display flex-1 h-14 rounded-lg bg-[#111111] hover:bg-[#FF4D00] disabled:bg-[#111111]/25 text-[#F4F2EC] font-extrabold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
               >
                 {step === 1 && t.nextStep1Btn}
@@ -2255,9 +2441,112 @@ export default function MarginGuardaV3() {
                 <LogOut className="w-4 h-4" />
                 {t.switchProfileBtn}
               </button>
+              <div className="p-3 rounded-xl bg-white border-2 border-[#111111] flex items-center justify-between gap-2">
+                <div>
+                  <span className="mg-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]/65 block">
+                    Subscription Plan
+                  </span>
+                  <span className="mg-display text-sm font-extrabold uppercase text-[#111111]">
+                    {isPro
+                      ? "Margin Guarda Pro (Unlimited)"
+                      : `Free Plan (${monthlyOrdersCount}/${FREE_MONTHLY_LIMIT} used this month)`}
+                  </span>
+                </div>
+                {!isPro && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettings(false);
+                      setShowProModal(true);
+                    }}
+                    className="mg-display px-3 py-2 rounded-lg bg-[#FF4D00] text-white text-xs font-extrabold uppercase tracking-wider border border-[#111111]"
+                  >
+                    Upgrade ({PRO_PRICE_LABEL})
+                  </button>
+                )}
+              </div>
               <p className="mg-mono text-center text-[11px] font-bold tracking-wider uppercase text-[#111111]/55 pt-1">
                 MARGIN GUARDA V3 // SWISS INDUSTRIAL STANDARD
               </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showProModal && (
+        <div className="fixed inset-0 z-50 bg-[#111111]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+          <div className="bg-[#F4F2EC] text-[#111111] w-full max-w-md rounded-2xl border-2 border-[#111111] shadow-[8px_8px_0px_#FF4D00] p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="mg-mono px-2 py-0.5 rounded bg-[#FF4D00] text-white text-[10px] font-bold uppercase tracking-widest">
+                  // MONTHLY LIMIT REACHED ({monthlyOrdersCount}/{FREE_MONTHLY_LIMIT})
+                </span>
+                <h2 className="mg-display text-2xl font-extrabold text-[#111111] uppercase mt-2 leading-tight">
+                  Upgrade to Margin Guarda Pro
+                </h2>
+                <p className="text-sm text-[#111111]/75 mt-1">
+                  You have used all {FREE_MONTHLY_LIMIT} free change orders this month. Go Pro for unlimited field approvals and instant payouts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProModal(false)}
+                className="w-9 h-9 rounded-lg bg-white border border-[#111111] text-[#111111] flex items-center justify-center shrink-0 hover:bg-[#111111] hover:text-[#F4F2EC]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-white rounded-xl border-2 border-[#111111] p-4 space-y-2.5">
+              <div className="flex items-baseline justify-between border-b border-[#111111]/15 pb-2.5">
+                <span className="mg-display font-extrabold uppercase text-base">
+                  Pro Contractor Plan
+                </span>
+                <span className="mg-mono text-xl font-extrabold text-[#FF4D00]">
+                  {PRO_PRICE_LABEL}
+                </span>
+              </div>
+              <ul className="space-y-1.5 text-xs font-medium text-[#111111]/85">
+                <li className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
+                  <span>Unlimited monthly change orders & client signatures</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
+                  <span>Instant Stripe, Venmo & Cash App onsite payment links</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
+                  <span>Branded PDF work orders + Supabase cloud ledger</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-[#FF4D00] shrink-0" />
+                  <span>Bilingual EN / ES field dictation & translation</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                disabled={isUpgradingPro}
+                onClick={handleUpgradeToPro}
+                className="mg-display w-full h-14 rounded-xl bg-[#FF4D00] hover:bg-[#E04400] text-white border-2 border-[#111111] shadow-[4px_4px_0px_#111111] font-extrabold uppercase tracking-wide text-base flex items-center justify-center gap-2 transition active:translate-y-0.5"
+              >
+                {isUpgradingPro ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-5 h-5" />
+                )}
+                {isUpgradingPro ? "Redirecting to Stripe..." : `Go Pro Now — ${PRO_PRICE_LABEL}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowProModal(false)}
+                className="mg-mono w-full h-10 rounded-lg bg-transparent text-[#111111]/70 hover:text-[#111111] text-xs font-bold uppercase tracking-wider"
+              >
+                Maybe Later
+              </button>
             </div>
           </div>
         </div>
@@ -2277,3 +2566,4 @@ interface SpeechRecognitionInstance {
   onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
+
